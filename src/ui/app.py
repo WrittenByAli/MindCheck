@@ -38,6 +38,7 @@ from src.ui.board_view import render_svg_board, build_overlay_data
 from src.ui.charts import render_plan_badge, render_probability_bars
 from src.ui.timeline import render_plan_timeline
 from src.ui.evidence_view import render_evidence_accordion
+from src.ui.engine_panel import render_engine_panel, get_stockfish_analyzer
 
 # ── Page config ───────────────────────────────────────────────────────────────
 
@@ -185,9 +186,16 @@ render_move_navigator(total_plies, move_entries)
 
 st.divider()
 
-# ── Main columns ─────────────────────────────────────────────────────────────
+# ── Main tabs ────────────────────────────────────────────────────────────────
 
-col_board, col_analysis = st.columns([1, 1], gap="large")
+tab_board, tab_analysis, tab_engine = st.tabs([
+    "♟ Board & Timeline",
+    "📊 Plan Analysis",
+    "🔍 Engine Counterplay",
+])
+
+col_board   = tab_board
+col_analysis = tab_analysis
 
 # Current board
 current_board = boards[min(current_ply, len(boards) - 1)]
@@ -327,3 +335,32 @@ with col_analysis:
 
         else:
             st.info(f"No analysis for ply {current_ply}.")
+
+# ── Tab 3: Engine Counterplay ─────────────────────────────────────────────────
+
+with tab_engine:
+    if current_ply == 0:
+        st.info("Navigate to any move to see engine counterplay suggestions.")
+    else:
+        current_board_engine = boards[min(current_ply, len(boards) - 1)]
+
+        # Determine attacker from analysis if available
+        if st.session_state["analysis_ready"] and st.session_state["full_analysis"]:
+            _fa_eng = st.session_state["full_analysis"]
+            _idx_eng = current_ply - 1
+            if _idx_eng < len(_fa_eng):
+                _pa_eng = _fa_eng[_idx_eng]
+                _detected_plan = _pa_eng.fused.predicted_class
+                _attacker_color = _pa_eng.color
+            else:
+                _detected_plan  = "NO_PLAN"
+                _attacker_color = chess.WHITE
+        else:
+            _detected_plan  = "NO_PLAN"
+            _attacker_color = chess.WHITE
+
+        render_engine_panel(
+            board=current_board_engine,
+            detected_plan=_detected_plan,
+            attacker_color=_attacker_color,
+        )
