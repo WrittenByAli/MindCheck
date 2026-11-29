@@ -77,8 +77,16 @@ def temperature_scale(
 
 
 def normalize_rule_scores(raw: Dict[str, float]) -> Dict[str, float]:
-    """L1-normalise rule scores to sum to 1.0 (with ε guard for all-zero input)."""
-    total = sum(raw.values()) + _EPS
+    """L1-normalise rule scores to sum to 1.0.
+
+    When all scores are near-zero (rule engine has no opinion) the result is
+    a uniform distribution over PLAN_LABELS, so the hybrid blend always sums
+    to 1.0 regardless of the rule engine's confidence.
+    """
+    total = sum(raw.values())
+    if total < _EPS:
+        uniform = 1.0 / len(PLAN_LABELS)
+        return {label: uniform for label in PLAN_LABELS}
     return {label: raw.get(label, 0.0) / total for label in PLAN_LABELS}
 
 

@@ -1,8 +1,12 @@
 """Annotation-aware game loader for the MindCheck renderer (Muhammad Ali).
 
-Provides two things:
+Provides three things:
   1. ``GameIndex`` – build once at startup, maps every ``game_id`` that appears
      in an annotation CSV to its full ``chess.pgn.Game`` object.
+  2. ``render_game_loader`` – Streamlit sidebar widget: curated library
+     dropdown **or** custom PGN file uploader (Subtask 2.4.2).
+  3. ``SAMPLE_GAMES`` – ordered dict of display-name -> Path for the five
+     bundled classic games in ``data/samples/``.
   2. Helper functions to replay a game to any ply and return the metadata a
      board renderer needs (move list, headers, board at ply).
 
@@ -21,10 +25,11 @@ Usage
 
 from __future__ import annotations
 
+import io
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional
 
 import chess
 import chess.pgn
@@ -35,6 +40,9 @@ __all__ = [
     "GameIndex",
     "MoveEntry",
     "GameMeta",
+    "SAMPLE_GAMES",
+    "render_game_loader",
+    "load_pgn_text",
 ]
 
 logger = logging.getLogger(__name__)
@@ -282,3 +290,102 @@ class GameIndex:
             if game is None:
                 break
             yield game
+
+
+# ── Streamlit sidebar helpers (Subtask 2.4.2) ────────────────────────────────
+
+_SAMPLES_DIR = Path(__file__).resolve().parents[2] / "data" / "samples"
+
+SAMPLE_GAMES: Dict[str, Path] = {
+    "Fischer vs Larsen (1958) — K_STORM":           _SAMPLES_DIR / "1_fischer_larsen_1958_k_storm.pgn",
+    "Petrosian vs Spassky (1966) — Q_EXP":          _SAMPLES_DIR / "2_petrosian_spassky_1966_q_exp.pgn",
+    "Kasparov vs Karpov (1985 G16) — OUTPOST":       _SAMPLES_DIR / "3_kasparov_karpov_1985_outpost.pgn",
+    "Morphy vs Duke of Brunswick (1858) — ROOK_FILE": _SAMPLES_DIR / "4_morphy_duke_1858_rook_file.pgn",
+    "Botvinnik vs Capablanca (1938) — CHAIN_UNDERMINE": _SAMPLES_DIR / "5_botvinnik_capablanca_1938_chain.pgn",
+}
+
+
+def load_pgn_text(pgn_text: str) -> Optional[chess.pgn.Game]:
+    """Parse a PGN string and return the first game, or ``None`` on parse error."""
+    handle = io.StringIO(pgn_text)
+    try:
+        game = chess.pgn.read_game(handle)
+    except Exception as exc:
+        logger.warning("PGN parse error: %s", exc)
+        return None
+    if game is None:
+        return None
+    if game.errors:
+        logger.warning("PGN game has %d parse error(s); some moves may be missing.", len(game.errors))
+    return game
+
+
+def render_game_loader() -> Optional[chess.pgn.Game]:
+    """Render the sidebar game-selection widget and return the active game.
+
+    Two modes:
+    - **Curated Master Match Library** – dropdown over :data:`SAMPLE_GAMES`.
+    - **Upload Custom PGN** – ``st.file_uploader`` accepting ``.pgn`` files.
+
+    Returns ``None`` when no game is selected or the upload could not be parsed.
+    Shows an inline error/warning via ``st.sidebar.error`` on parse failure.
+    """
+    import streamlit as st  # local import so the module is importable without streamlit
+
+    st.sidebar.header("♟️ Game Selection")
+    mode = st.sidebar.radio(
+        "Source",
+        ["Curated Master Match Library", "Upload Custom PGN"],
+        index=0,
+        label_visibility="collapsed",
+    )
+
+    if mode == "Curated Master Match Library":
+        label = st.sidebar.selectbox(
+            "Select a game",
+            list(SAMPLE_GAMES.keys()),
+            index=0,
+        )
+        path = SAMPLE_GAMES[label]
+        if not path.is_file():
+            st.sidebar.error(f"Sample file not found: {path.name}")
+            return None
+        with open(path, "r", encoding="utf-8") as fh:
+            pgn_text = fh.read()
+        game = load_pgn_text(pgn_text)
+        if game is None:
+            st.sidebar.error("Could not parse the selected sample game.")
+            return None
+        return game
+
+    # Upload mode
+    uploaded = st.sidebar.file_uploader(
+        "Upload PGN file (≤ 10 MB)",
+        type=["pgn"],
+        accept_multiple_files=False,
+    )
+    if uploaded is None:
+        st.sidebar.info("Upload a `.pgn` file to begin.")
+        return None
+
+    if uploaded.size > 10 * 1024 * 1024:
+        st.sidebar.error("File is too large (> 10 MB). Please upload a smaller PGN.")
+        return None
+
+    pgn_text = uploaded.read().decode("utf-8", errors="replace")
+    if not pgn_text.strip():
+        st.sidebar.error("Uploaded file is empty.")
+        return None
+
+    game = load_pgn_text(pgn_text)
+    if game is None:
+        st.sidebar.error("Could not parse the uploaded PGN. Check that it is a valid PGN file.")
+        return None
+
+    if game.errors:
+        st.sidebar.warning(
+            f"PGN parsed with {len(game.errors)} error(s); "
+            "some moves near the error may be missing."
+        )
+
+    return game
