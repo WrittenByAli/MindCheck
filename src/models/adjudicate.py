@@ -40,10 +40,21 @@ __all__ = [
 
 
 def load_annotations(path: str | Path) -> pd.DataFrame:
-    """Load an annotation sheet, validating window ids and label strings."""
+    """Load an annotation sheet, validating window ids and label strings.
+
+    Rows with an empty ``primary_label`` are silently dropped; they represent
+    windows that could not be annotated (e.g. PGN mismatch) and are excluded
+    from the inter-rater calculation and ground truth.
+    """
     frame = pd.read_csv(path, dtype=str).fillna("")
-    if "window_id" not in frame or "primary_label" not in frame:
+    if "window_id" not in frame.columns or "primary_label" not in frame.columns:
         raise ValueError(f"{path}: missing required columns window_id/primary_label.")
+    n_before = len(frame)
+    frame = frame[frame["primary_label"] != ""].copy()
+    n_dropped = n_before - len(frame)
+    if n_dropped:
+        import warnings
+        warnings.warn(f"{path}: dropped {n_dropped} row(s) with empty primary_label.")
     bad = set(frame["primary_label"]) - VALID_LABELS
     if bad:
         raise ValueError(f"{path}: invalid label(s) {sorted(bad)}; allowed {sorted(VALID_LABELS)}.")
