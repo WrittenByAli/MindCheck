@@ -8,7 +8,6 @@ and boundary conditions.  Streamlit-widget functions are not called directly
 
 from __future__ import annotations
 
-import io
 import sys
 from pathlib import Path
 
@@ -22,13 +21,7 @@ if str(_ROOT) not in sys.path:
 
 # ── Subtask 2.4.2: PGN loader ─────────────────────────────────────────────────
 
-from src.ui.game_loader import (
-    SAMPLE_GAMES,
-    GameIndex,
-    MoveEntry,
-    GameMeta,
-    load_pgn_text,
-)
+from src.ui.game_loader import SAMPLE_GAMES, GameIndex, GameMeta, load_pgn_text  # noqa: E402
 
 
 def test_sample_games_dict_has_five_entries():
@@ -94,6 +87,7 @@ def test_load_pgn_text_malformed_move_does_not_crash():
 
 
 # ── GameIndex helpers ─────────────────────────────────────────────────────────
+
 
 def _make_simple_game() -> chess.pgn.Game:
     """Build a short in-memory game for testing helpers."""
@@ -165,7 +159,7 @@ def test_game_index_game_meta():
 
 # ── Subtask 2.4.4: InferenceEngine (no Streamlit, no checkpoint needed) ───────
 
-from src.ui.inference_runner import InferenceEngine, PlyAnalysis, PLAN_LABELS
+from src.ui.inference_runner import PLAN_LABELS, InferenceEngine, PlyAnalysis  # noqa: E402
 
 
 def _make_history(n: int = 3) -> list[chess.Board]:
@@ -253,6 +247,7 @@ def test_inference_engine_reset_tracker():
 
 # ── Boundary: single-ply window ───────────────────────────────────────────────
 
+
 def test_inference_engine_single_board_history():
     engine = InferenceEngine()
     board = chess.Board()
@@ -262,6 +257,7 @@ def test_inference_engine_single_board_history():
 
 # ── Sample games can be fully stepped through ─────────────────────────────────
 
+
 @pytest.mark.parametrize("label,path", list(SAMPLE_GAMES.items()))
 def test_sample_game_full_step_through(label, path):
     """Reconstruct every board position from a sample PGN — no position errors."""
@@ -270,7 +266,5 @@ def test_sample_game_full_step_through(label, path):
     assert game is not None, f"Failed to parse {label}"
     board = game.board()
     for i, move in enumerate(game.mainline_moves()):
-        assert move in board.legal_moves, (
-            f"{label}: illegal move {move} at ply {i+1}"
-        )
+        assert move in board.legal_moves, f"{label}: illegal move {move} at ply {i+1}"
         board.push(move)

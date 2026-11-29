@@ -16,11 +16,10 @@ Owner: Muhammad Ali (24I-3158).
 from __future__ import annotations
 
 import logging
-import os
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 import chess
 import chess.engine
@@ -35,28 +34,29 @@ logger = logging.getLogger(__name__)
 
 # ── Binary search paths (spec §2.6.1) ────────────────────────────────────────
 _CANDIDATE_PATHS: List[str] = [
-    "stockfish/stockfish.exe",          # bundled alongside the project
+    "stockfish/stockfish.exe",  # bundled alongside the project
     "stockfish/stockfish",
-    "stockfish",                        # on PATH
+    "stockfish",  # on PATH
 ]
 
-_DEPTH        = 12          # search depth
-_TIME_LIMIT   = 0.2         # seconds per position
-_MULTIPV      = 3           # top candidate count
-_FILE_NAMES   = "abcdefgh"
+_DEPTH = 12  # search depth
+_TIME_LIMIT = 0.2  # seconds per position
+_MULTIPV = 3  # top candidate count
+_FILE_NAMES = "abcdefgh"
 
 
 # ── Data model ────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class EngineCandidateMove:
     """One engine-suggested defensive move with evaluation and disruption note."""
 
-    move_san:                 str
-    move_uci:                 str
-    eval_cp:                  Optional[int]   # centipawns from defender's POV
-    is_mate:                  bool
-    mate_moves:               Optional[int]
+    move_san: str
+    move_uci: str
+    eval_cp: Optional[int]  # centipawns from defender's POV
+    is_mate: bool
+    mate_moves: Optional[int]
     strategic_disruption_note: str
 
 
@@ -67,17 +67,18 @@ class ThreatDelta:
     Positive means the proactive defence improves the defender's position.
     """
 
-    delta_cp:          int              # Δ in centipawns
+    delta_cp: int  # Δ in centipawns
     proactive_eval_cp: Optional[int]
-    passive_eval_cp:   Optional[int]
-    proactive_san:     str
-    passive_san:       str
-    interpretation:    str              # human-readable note
+    passive_eval_cp: Optional[int]
+    proactive_san: str
+    passive_san: str
+    interpretation: str  # human-readable note
 
 
 # ── Disruption heuristics (Subtask 2.6.2) ────────────────────────────────────
 
-def _disruption_note(
+
+def _disruption_note(  # noqa: C901
     board: chess.Board,
     move: chess.Move,
     detected_plan: str,
@@ -89,21 +90,15 @@ def _disruption_note(
     Returns an empty string when no disruption is detected.
     """
     defender = not attacker
-    to_sq    = move.to_square
-    from_sq  = move.from_square
-    to_file  = chess.square_file(to_sq)
-    to_rank  = chess.square_rank(to_sq)
+    to_sq = move.to_square
+    from_sq = move.from_square
+    to_file = chess.square_file(to_sq)
+    to_rank = chess.square_rank(to_sq)
 
     notes: List[str] = []
 
     if detected_plan == "OUTPOST":
         # Does the move attack or capture an outpost piece belonging to the attacker?
-        opp_outpost_sqs = [
-            sq for sq in chess.SQUARES
-            if board.piece_at(sq) is not None
-            and board.piece_at(sq).color == attacker
-            and board.attacks(to_sq).mask & (1 << sq)
-        ]
         attacked_outpost = board.attacks(to_sq) & board.pieces(chess.KNIGHT, attacker)
         if attacked_outpost:
             sq_name = chess.square_name(next(iter(attacked_outpost)))
@@ -115,13 +110,12 @@ def _disruption_note(
     elif detected_plan == "ROOK_FILE":
         # Closing an open file by moving to it (e.g. bishop to e4 on e-file)
         from src.rules.fact_extractor import ChessFactExtractor
+
         facts = ChessFactExtractor().extract_facts(board)
         if to_file in facts.open_files:
             moved_piece = board.piece_at(from_sq)
             if moved_piece and moved_piece.piece_type in (chess.BISHOP, chess.PAWN):
-                notes.append(
-                    f"Closes open {_FILE_NAMES[to_file]}-file, blocking rook penetration"
-                )
+                notes.append(f"Closes open {_FILE_NAMES[to_file]}-file, blocking rook penetration")
 
     elif detected_plan == "K_STORM":
         # Blocking a storm pawn or defending king flank
@@ -148,8 +142,9 @@ def _disruption_note(
         # Heuristic: move to rank 3/4 (white) or 4/5 (black) in central files
         central_files = {2, 3, 4, 5}
         if to_file in central_files:
-            if (attacker == chess.WHITE and to_rank in (1, 2)) or \
-               (attacker == chess.BLACK and to_rank in (5, 6)):
+            if (attacker == chess.WHITE and to_rank in (1, 2)) or (
+                attacker == chess.BLACK and to_rank in (5, 6)
+            ):
                 notes.append("Reinforces pawn chain base against undermining")
 
     # Generic: central counter-strike
@@ -162,6 +157,7 @@ def _disruption_note(
 
 
 # ── Main class (Subtasks 2.6.1–2.6.3) ────────────────────────────────────────
+
 
 class StockfishAnalyzer:
     """Stockfish UCI wrapper with graceful fallback.
@@ -185,8 +181,7 @@ class StockfishAnalyzer:
         path = self._find_binary(binary_path)
         if path is None:
             self.unavailable_reason = (
-                "Stockfish engine not detected. "
-                "Displaying purely neural and symbolic analysis."
+                "Stockfish engine not detected. " "Displaying purely neural and symbolic analysis."
             )
             logger.info(self.unavailable_reason)
             return
@@ -258,13 +253,13 @@ class StockfishAnalyzer:
             if score is not None:
                 pov_score = score.pov(board.turn)
                 if pov_score.is_mate():
-                    is_mate    = True
+                    is_mate = True
                     mate_moves = pov_score.mate()
-                    eval_cp    = None
+                    eval_cp = None
                 else:
                     eval_cp = pov_score.score()
 
-            san  = board.san(move)
+            san = board.san(move)
             note = _disruption_note(board, move, detected_plan, attacker)
 
             candidates.append(
@@ -306,14 +301,14 @@ class StockfishAnalyzer:
             return None
 
         proactive = candidates[0]
-        passive   = candidates[-1]
+        passive = candidates[-1]
 
         def _cp(c: EngineCandidateMove) -> Optional[int]:
             if c.is_mate and c.mate_moves is not None:
                 return 10_000 if c.mate_moves > 0 else -10_000
             return c.eval_cp
 
-        pro_cp  = _cp(proactive)
+        pro_cp = _cp(proactive)
         pass_cp = _cp(passive)
 
         if pro_cp is None or pass_cp is None:
@@ -326,7 +321,9 @@ class StockfishAnalyzer:
         elif delta > 0:
             interp = f"Proactive defense is marginally better ({delta:+d} cp)."
         else:
-            interp = "Engine sees little material difference between active and passive defence here."
+            interp = (
+                "Engine sees little material difference between active and passive defence here."
+            )
 
         return ThreatDelta(
             delta_cp=delta,

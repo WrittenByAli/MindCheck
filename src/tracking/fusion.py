@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import math
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Sequence
 
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
@@ -35,31 +35,31 @@ __all__ = [
     "normalize_rule_scores",
 ]
 
-PLAN_LABELS: List[str] = [
-    "K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "NO_PLAN"
-]
+PLAN_LABELS: List[str] = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "NO_PLAN"]
 NO_PLAN = "NO_PLAN"
 _EPS = 1e-8
 
 
 # ── Output dataclass ──────────────────────────────────────────────────────────
 
+
 @dataclass
 class FusedPrediction:
     """Result of one fusion call."""
 
-    predicted_class:   str
-    class_id:          int
-    confidence:        float                  # max hybrid score
-    hybrid_scores:     Dict[str, float]       # all 6 hybrid probabilities
-    neural_probs:      Dict[str, float]       # calibrated neural probabilities
-    rule_scores:       Dict[str, float]       # normalised rule scores
-    is_abstained:      bool  = False
-    abstention_reason: str   = ""
-    margin:            float = 0.0            # top1 - top2 hybrid gap
+    predicted_class: str
+    class_id: int
+    confidence: float  # max hybrid score
+    hybrid_scores: Dict[str, float]  # all 6 hybrid probabilities
+    neural_probs: Dict[str, float]  # calibrated neural probabilities
+    rule_scores: Dict[str, float]  # normalised rule scores
+    is_abstained: bool = False
+    abstention_reason: str = ""
+    margin: float = 0.0  # top1 - top2 hybrid gap
 
 
 # ── Calibration helpers (Subtask 2.2.1) ──────────────────────────────────────
+
 
 def temperature_scale(
     logits: Sequence[float],
@@ -68,11 +68,11 @@ def temperature_scale(
     """Softmax with temperature scaling.  Returns label→probability dict."""
     if temperature <= 0:
         raise ValueError(f"temperature must be > 0, got {temperature}.")
-    scaled = [l / temperature for l in logits]
-    max_l  = max(scaled)
-    exp    = [math.exp(v - max_l) for v in scaled]
-    total  = sum(exp)
-    probs  = [e / total for e in exp]
+    scaled = [lbl / temperature for lbl in logits]
+    max_l = max(scaled)
+    exp = [math.exp(v - max_l) for v in scaled]
+    total = sum(exp)
+    probs = [e / total for e in exp]
     return dict(zip(PLAN_LABELS, probs))
 
 
@@ -92,6 +92,7 @@ def normalize_rule_scores(raw: Dict[str, float]) -> Dict[str, float]:
 
 # ── Fusion engine ─────────────────────────────────────────────────────────────
 
+
 class HybridFusionEngine:
     """Blend calibrated neural probabilities with normalised rule scores.
 
@@ -105,16 +106,16 @@ class HybridFusionEngine:
 
     def __init__(
         self,
-        alpha:            float = 0.70,
-        temperature:      float = 1.2,
-        conf_threshold:   float = 0.40,
+        alpha: float = 0.70,
+        temperature: float = 1.2,
+        conf_threshold: float = 0.40,
         margin_threshold: float = 0.10,
     ) -> None:
         if not 0.0 <= alpha <= 1.0:
             raise ValueError(f"alpha must be in [0, 1], got {alpha}.")
-        self.alpha            = alpha
-        self.temperature      = temperature
-        self.conf_threshold   = conf_threshold
+        self.alpha = alpha
+        self.temperature = temperature
+        self.conf_threshold = conf_threshold
         self.margin_threshold = margin_threshold
 
     # ------------------------------------------------------------------ #
@@ -139,7 +140,7 @@ class HybridFusionEngine:
         :class:`FusedPrediction` with hybrid scores, abstention flag, etc.
         """
         neural = temperature_scale(logits, self.temperature)
-        rule   = normalize_rule_scores(rule_raw)
+        rule = normalize_rule_scores(rule_raw)
 
         hybrid: Dict[str, float] = {
             label: self.alpha * neural[label] + (1.0 - self.alpha) * rule[label]
@@ -151,32 +152,32 @@ class HybridFusionEngine:
         margin = sorted_scores[0] - sorted_scores[1] if len(sorted_scores) > 1 else 1.0
 
         # ── Abstention gates (Subtask 2.2.3) ──────────────────────────────
-        is_abstained   = False
+        is_abstained = False
         abstain_reason = ""
         if top1_score < self.conf_threshold:
-            is_abstained   = True
+            is_abstained = True
             abstain_reason = f"confidence {top1_score:.3f} < threshold {self.conf_threshold}"
         elif margin < self.margin_threshold:
-            is_abstained   = True
+            is_abstained = True
             abstain_reason = f"margin {margin:.3f} < threshold {self.margin_threshold}"
 
         if is_abstained:
             final_class = NO_PLAN
-            final_id    = PLAN_LABELS.index(NO_PLAN)
+            final_id = PLAN_LABELS.index(NO_PLAN)
         else:
             final_class = top1_label
-            final_id    = PLAN_LABELS.index(top1_label)
+            final_id = PLAN_LABELS.index(top1_label)
 
         return FusedPrediction(
-            predicted_class   = final_class,
-            class_id          = final_id,
-            confidence        = top1_score,
-            hybrid_scores     = hybrid,
-            neural_probs      = neural,
-            rule_scores       = rule,
-            is_abstained      = is_abstained,
-            abstention_reason = abstain_reason,
-            margin            = margin,
+            predicted_class=final_class,
+            class_id=final_id,
+            confidence=top1_score,
+            hybrid_scores=hybrid,
+            neural_probs=neural,
+            rule_scores=rule,
+            is_abstained=is_abstained,
+            abstention_reason=abstain_reason,
+            margin=margin,
         )
 
     def fuse_probs(
@@ -198,30 +199,30 @@ class HybridFusionEngine:
         sorted_scores = sorted(hybrid.values(), reverse=True)
         margin = sorted_scores[0] - sorted_scores[1] if len(sorted_scores) > 1 else 1.0
 
-        is_abstained   = False
+        is_abstained = False
         abstain_reason = ""
         if top1_score < self.conf_threshold:
-            is_abstained   = True
+            is_abstained = True
             abstain_reason = f"confidence {top1_score:.3f} < threshold {self.conf_threshold}"
         elif margin < self.margin_threshold:
-            is_abstained   = True
+            is_abstained = True
             abstain_reason = f"margin {margin:.3f} < threshold {self.margin_threshold}"
 
         if is_abstained:
             final_class = NO_PLAN
-            final_id    = PLAN_LABELS.index(NO_PLAN)
+            final_id = PLAN_LABELS.index(NO_PLAN)
         else:
             final_class = top1_label
-            final_id    = PLAN_LABELS.index(top1_label)
+            final_id = PLAN_LABELS.index(top1_label)
 
         return FusedPrediction(
-            predicted_class   = final_class,
-            class_id          = final_id,
-            confidence        = top1_score,
-            hybrid_scores     = hybrid,
-            neural_probs      = neural_probs,
-            rule_scores       = rule,
-            is_abstained      = is_abstained,
-            abstention_reason = abstain_reason,
-            margin            = margin,
+            predicted_class=final_class,
+            class_id=final_id,
+            confidence=top1_score,
+            hybrid_scores=hybrid,
+            neural_probs=neural_probs,
+            rule_scores=rule,
+            is_abstained=is_abstained,
+            abstention_reason=abstain_reason,
+            margin=margin,
         )

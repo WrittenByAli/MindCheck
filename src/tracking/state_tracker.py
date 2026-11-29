@@ -31,7 +31,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.rules.fact_extractor import ChessFactExtractor, ExtractedBoardFacts
+from src.rules.fact_extractor import ChessFactExtractor, ExtractedBoardFacts  # noqa: E402
 
 __all__ = [
     "PlyRecord",
@@ -45,18 +45,19 @@ PLAN_LABELS = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "N
 NO_PLAN = "NO_PLAN"
 
 # Hysteresis thresholds (§ CLAUDE.md)
-_ACTIVATE_CONF   = 0.45   # min confidence to count toward activation
-_ONSET_EVIDENCE  = 0.35   # min confidence counted as earliest evidence
-_ACTIVATE_PLIES  = 2      # consecutive plies needed to activate
-_SWITCH_PLIES    = 2      # consecutive contradicting plies needed to switch
-_DECAY_PLIES     = 3      # NO_PLAN streak length before forced decay
+_ACTIVATE_CONF = 0.45  # min confidence to count toward activation
+_ONSET_EVIDENCE = 0.35  # min confidence counted as earliest evidence
+_ACTIVATE_PLIES = 2  # consecutive plies needed to activate
+_SWITCH_PLIES = 2  # consecutive contradicting plies needed to switch
+_DECAY_PLIES = 3  # NO_PLAN streak length before forced decay
 
 
 @dataclass
 class PlyRecord:
     """One per-ply snapshot fed into the tracker."""
+
     ply: int
-    probs: Dict[str, float]   # label → probability (must sum to ~1)
+    probs: Dict[str, float]  # label → probability (must sum to ~1)
     board: Optional[chess.Board] = None
 
 
@@ -64,16 +65,16 @@ class PlyRecord:
 class PlayerPlanState:
     """Running state for one player (White or Black)."""
 
-    active_plan:   str  = NO_PLAN
-    onset_ply:     int  = 0
-    active_since:  int  = 0   # ply at which the current plan activated
+    active_plan: str = NO_PLAN
+    onset_ply: int = 0
+    active_since: int = 0  # ply at which the current plan activated
     consecutive_plies_active: int = 0
 
     # Internal counters
-    _candidate:        str = field(default=NO_PLAN, repr=False)
+    _candidate: str = field(default=NO_PLAN, repr=False)
     _candidate_streak: int = field(default=0, repr=False)
-    _contra_streak:    int = field(default=0, repr=False)
-    _no_plan_streak:   int = field(default=0, repr=False)
+    _contra_streak: int = field(default=0, repr=False)
+    _no_plan_streak: int = field(default=0, repr=False)
 
     # Rolling history for onset backtracking (last 8 records)
     _history: List[PlyRecord] = field(default_factory=list, repr=False)
@@ -83,7 +84,7 @@ class PlayerPlanState:
 
     # Progress / threat scores (updated each ply)
     progress_score: float = 0.0
-    threat_score:   float = 0.0
+    threat_score: float = 0.0
 
 
 class TemporalPlanTracker:
@@ -141,7 +142,7 @@ class TemporalPlanTracker:
         if board is not None:
             facts = self._extractor.extract_facts(board)
             state.progress_score = compute_progress_score(state.active_plan, board, facts)
-            state.threat_score   = compute_threat_score(color, board, facts)
+            state.threat_score = compute_threat_score(color, board, facts)
 
         return state
 
@@ -183,8 +184,8 @@ class TemporalPlanTracker:
 
                 if state._candidate_streak >= _ACTIVATE_PLIES:
                     onset = _backtrack_onset(state._history, top_plan, _ONSET_EVIDENCE)
-                    state.active_plan  = top_plan
-                    state.onset_ply    = onset
+                    state.active_plan = top_plan
+                    state.onset_ply = onset
                     state.active_since = ply
                     state.consecutive_plies_active = ply - onset + 1
                     state._candidate_streak = 0
@@ -221,11 +222,11 @@ class TemporalPlanTracker:
                 onset = _backtrack_onset(state._history, top_plan, _ONSET_EVIDENCE)
                 if state.active_plan != NO_PLAN:
                     state.timeline.append((state.active_since, ply - 1, old))
-                state.active_plan  = top_plan
-                state.onset_ply    = onset
+                state.active_plan = top_plan
+                state.onset_ply = onset
                 state.active_since = ply
                 state.consecutive_plies_active = 1
-                state._contra_streak  = 0
+                state._contra_streak = 0
                 state._candidate_streak = 0
         else:
             # Single low-confidence dip — persist (hysteresis)
@@ -235,17 +236,18 @@ class TemporalPlanTracker:
     def _deactivate(self, state: PlayerPlanState, ply: int) -> None:
         if state.active_plan != NO_PLAN:
             state.timeline.append((state.active_since, ply - 1, state.active_plan))
-        state.active_plan  = NO_PLAN
-        state.onset_ply    = ply
+        state.active_plan = NO_PLAN
+        state.onset_ply = ply
         state.active_since = ply
         state.consecutive_plies_active = 0
         state._candidate = NO_PLAN
         state._candidate_streak = 0
-        state._contra_streak    = 0
-        state._no_plan_streak   = 0
+        state._contra_streak = 0
+        state._no_plan_streak = 0
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _top(probs: Dict[str, float]) -> Tuple[str, float]:
     """Return the highest-probability (label, confidence) pair."""
@@ -268,6 +270,7 @@ def _backtrack_onset(history: List[PlyRecord], plan: str, min_conf: float) -> in
 
 
 # ── Progress / Threat metrics (Subtask 2.1.3) ────────────────────────────────
+
 
 def compute_progress_score(
     plan: str,
@@ -324,7 +327,7 @@ def compute_threat_score(
     king_file = chess.square_file(opp_king)
     all_pawns = int(board.pawns)
     file_mask = chess.BB_FILES[king_file]
-    if not (file_mask & all_pawns):   # fully open file through king
+    if not (file_mask & all_pawns):  # fully open file through king
         score += 0.15
     elif not (file_mask & int(board.pieces_mask(chess.PAWN, opp))):
         score += 0.08
@@ -333,6 +336,7 @@ def compute_threat_score(
 
 
 # ── Plan-specific progress helpers ───────────────────────────────────────────
+
 
 def _ks_progress(board: chess.Board, side: chess.Color) -> float:
     """Fraction of kingside pawns advanced past the halfway mark."""
@@ -387,9 +391,11 @@ def _outpost_progress(board: chess.Board, side: chess.Color) -> float:
             sf = chess.square_file(sq)
             sr = chess.square_rank(sq)
             if opp == chess.WHITE and pr + 1 == sr and abs(pf - sf) == 1:
-                attacked_by_pawn = True; break
+                attacked_by_pawn = True
+                break
             if opp == chess.BLACK and pr - 1 == sr and abs(pf - sf) == 1:
-                attacked_by_pawn = True; break
+                attacked_by_pawn = True
+                break
         if not attacked_by_pawn:
             score += 0.5
     return min(score, 1.0)
@@ -398,7 +404,9 @@ def _outpost_progress(board: chess.Board, side: chess.Color) -> float:
 def _rook_file_progress(board: chess.Board, side: chess.Color) -> float:
     """Rooks on open/half-open files."""
     score = 0.0
-    all_pawns = int(board.pieces_mask(chess.PAWN, chess.WHITE)) | int(board.pieces_mask(chess.PAWN, chess.BLACK))
+    all_pawns = int(board.pieces_mask(chess.PAWN, chess.WHITE)) | int(
+        board.pieces_mask(chess.PAWN, chess.BLACK)
+    )
     own_pawns = int(board.pieces_mask(chess.PAWN, side))
     for sq in board.pieces(chess.ROOK, side):
         f = chess.square_file(sq)
@@ -418,7 +426,7 @@ def _chain_progress(board: chess.Board, side: chess.Color) -> float:
         mask = chess.BB_FILES[f]
         cnt = chess.popcount(int(board.pieces_mask(chess.PAWN, opp)) & mask)
         if cnt == 0:
-            score += 0.1   # file cleared
+            score += 0.1  # file cleared
         elif cnt > 1:
             score += 0.05  # doubled pawns
     return min(score, 1.0)

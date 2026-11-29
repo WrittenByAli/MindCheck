@@ -34,7 +34,7 @@ def get_stockfish_analyzer() -> StockfishAnalyzer:
 def _fmt_eval(candidate: EngineCandidateMove) -> str:
     if candidate.is_mate and candidate.mate_moves is not None:
         sign = "+" if candidate.mate_moves > 0 else "-"
-        return f"M{abs(candidate.mate_moves)}"
+        return f"{sign}M{abs(candidate.mate_moves)}"
     if candidate.eval_cp is not None:
         return f"{candidate.eval_cp / 100:+.2f}"
     return "?"
@@ -114,8 +114,10 @@ def render_engine_panel(
                 if disruption:
                     st.markdown(f"💡 {disruption}")
                 else:
-                    st.markdown("<span style='color:#7f8c8d'>Best engine move</span>",
-                                unsafe_allow_html=True)
+                    st.markdown(
+                        "<span style='color:#7f8c8d'>Best engine move</span>",
+                        unsafe_allow_html=True,
+                    )
         st.divider()
 
     # ── Threat delta ──────────────────────────────────────────────────────────
@@ -131,13 +133,16 @@ def render_engine_panel(
             )
             st.caption("centipawns (proactive − passive)")
         with col_b:
-            st.metric("Proactive", f"{(delta.proactive_eval_cp or 0) / 100:+.2f}", label_visibility="visible")
+            st.metric(
+                "Proactive",
+                f"{(delta.proactive_eval_cp or 0) / 100:+.2f}",
+                label_visibility="visible",
+            )
             st.caption(f"`{delta.proactive_san}`")
         with col_c:
             st.markdown(delta.interpretation)
 
     # ── Disclaimer (spec requirement) ────────────────────────────────────────
     st.caption(
-        "⚠️ Engine-assisted suggestion for post-game study; "
-        "not a guaranteed counter-plan."
+        "⚠️ Engine-assisted suggestion for post-game study; " "not a guaranteed counter-plan."
     )

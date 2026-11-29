@@ -297,11 +297,13 @@ class GameIndex:
 _SAMPLES_DIR = Path(__file__).resolve().parents[2] / "data" / "samples"
 
 SAMPLE_GAMES: Dict[str, Path] = {
-    "Fischer vs Larsen (1958) — K_STORM":           _SAMPLES_DIR / "1_fischer_larsen_1958_k_storm.pgn",
-    "Petrosian vs Spassky (1966) — Q_EXP":          _SAMPLES_DIR / "2_petrosian_spassky_1966_q_exp.pgn",
-    "Kasparov vs Karpov (1985 G16) — OUTPOST":       _SAMPLES_DIR / "3_kasparov_karpov_1985_outpost.pgn",
-    "Morphy vs Duke of Brunswick (1858) — ROOK_FILE": _SAMPLES_DIR / "4_morphy_duke_1858_rook_file.pgn",
-    "Botvinnik vs Capablanca (1938) — CHAIN_UNDERMINE": _SAMPLES_DIR / "5_botvinnik_capablanca_1938_chain.pgn",
+    "Fischer vs Larsen (1958) — K_STORM": _SAMPLES_DIR / "1_fischer_larsen_1958_k_storm.pgn",
+    "Petrosian vs Spassky (1966) — Q_EXP": _SAMPLES_DIR / "2_petrosian_spassky_1966_q_exp.pgn",
+    "Kasparov vs Karpov (1985 G16) — OUTPOST": _SAMPLES_DIR / "3_kasparov_karpov_1985_outpost.pgn",
+    "Morphy vs Duke of Brunswick (1858) — ROOK_FILE": _SAMPLES_DIR
+    / "4_morphy_duke_1858_rook_file.pgn",
+    "Botvinnik vs Capablanca (1938) — CHAIN_UNDERMINE": _SAMPLES_DIR
+    / "5_botvinnik_capablanca_1938_chain.pgn",
 }
 
 
@@ -316,7 +318,9 @@ def load_pgn_text(pgn_text: str) -> Optional[chess.pgn.Game]:
     if game is None:
         return None
     if game.errors:
-        logger.warning("PGN game has %d parse error(s); some moves may be missing.", len(game.errors))
+        logger.warning(
+            "PGN game has %d parse error(s); some moves may be missing.", len(game.errors)
+        )
     return game
 
 

@@ -18,46 +18,48 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-import chess
-import chess.svg
-import pandas as pd
-import streamlit as st
+import chess  # noqa: E402
+import chess.svg  # noqa: E402
+import pandas as pd  # noqa: E402
+import streamlit as st  # noqa: E402
 
-from src.ui.game_loader import GameIndex, MoveEntry
+from src.ui.game_loader import GameIndex, MoveEntry  # noqa: E402
 
 # ── Constants ──────────────────────────────────────────────────────────────
 ROOT = _ROOT
-PGN_PATH       = ROOT / "data" / "raw" / "lichess_elite_subset.pgn"
+PGN_PATH = ROOT / "data" / "raw" / "lichess_elite_subset.pgn"
 ANNOTATION_CSV = ROOT / "data" / "annotations" / "raw_annotations_member2.csv"
 
 PLAN_LABELS = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "NO_PLAN"]
-UNLABELLED  = ""
+UNLABELLED = ""
 
 PLAN_COLORS = {
-    "K_STORM":         "#e74c3c",
-    "Q_EXP":           "#9b59b6",
-    "OUTPOST":         "#2ecc71",
-    "ROOK_FILE":       "#3498db",
+    "K_STORM": "#e74c3c",
+    "Q_EXP": "#9b59b6",
+    "OUTPOST": "#2ecc71",
+    "ROOK_FILE": "#3498db",
     "CHAIN_UNDERMINE": "#e67e22",
-    "NO_PLAN":         "#95a5a6",
-    "":                "#555555",
+    "NO_PLAN": "#95a5a6",
+    "": "#555555",
 }
 
 CONFIDENCE_OPTIONS = ["", "high", "medium", "low"]
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 
+
 def svg_to_data_url(svg: str) -> str:
     b64 = base64.b64encode(svg.encode()).decode()
     return f"data:image/svg+xml;base64,{b64}"
 
 
-def render_board_svg(board: chess.Board,
-                     last_move: chess.Move | None = None,
-                     size: int = 420) -> str:
+def render_board_svg(
+    board: chess.Board, last_move: chess.Move | None = None, size: int = 420
+) -> str:
     arrows = (
         [chess.svg.Arrow(last_move.from_square, last_move.to_square, color="#f39c12cc")]
-        if last_move else []
+        if last_move
+        else []
     )
     return chess.svg.board(
         board,
@@ -70,7 +72,7 @@ def render_board_svg(board: chess.Board,
 
 def label_badge(label: str, size: str = "0.85em") -> str:
     color = PLAN_COLORS.get(label, PLAN_COLORS[""])
-    text  = label if label else "unlabelled"
+    text = label if label else "unlabelled"
     return (
         f'<span style="background:{color};color:#fff;padding:3px 10px;'
         f'border-radius:4px;font-size:{size};font-weight:bold">{text}</span>'
@@ -78,6 +80,7 @@ def label_badge(label: str, size: str = "0.85em") -> str:
 
 
 # ── Data I/O (not cached — file is mutated by this app) ───────────────────
+
 
 def read_csv() -> pd.DataFrame:
     df = pd.read_csv(ANNOTATION_CSV, dtype=str).fillna("")
@@ -89,8 +92,7 @@ def save_csv(df: pd.DataFrame) -> None:
     df.to_csv(ANNOTATION_CSV, index=False)
 
 
-def save_field(df: pd.DataFrame, window_id: str,
-               field: str, value: str) -> pd.DataFrame:
+def save_field(df: pd.DataFrame, window_id: str, field: str, value: str) -> pd.DataFrame:
     """Update one field for a window_id and persist to disk."""
     df.loc[df["window_id"] == window_id, field] = value
     save_csv(df)
@@ -98,6 +100,7 @@ def save_field(df: pd.DataFrame, window_id: str,
 
 
 # ── PGN index (cached for the session lifetime) ───────────────────────────
+
 
 @st.cache_resource(show_spinner="Indexing PGN — first load only…")
 def load_index() -> GameIndex:
@@ -108,7 +111,8 @@ def load_index() -> GameIndex:
 
 # ── App ───────────────────────────────────────────────────────────────────
 
-def main() -> None:
+
+def main() -> None:  # noqa: C901
     st.set_page_config(
         page_title="MindCheck Renderer",
         page_icon="♟",
@@ -124,9 +128,9 @@ def main() -> None:
     idx = load_index()
 
     # ── Progress banner ────────────────────────────────────────────────
-    total      = len(df)
-    labelled   = (df["primary_label"] != "").sum()
-    pct        = labelled / total if total else 0
+    total = len(df)
+    labelled = (df["primary_label"] != "").sum()
+    pct = labelled / total if total else 0
 
     st.title("♟ MindCheck — Annotation Tool (Member 2)")
     prog_col, stat_col = st.columns([4, 1])
@@ -204,7 +208,7 @@ def main() -> None:
         st.markdown("&nbsp;", unsafe_allow_html=True)
         if st.button("Next game ➡", use_container_width=True):
             next_slot = (current_game_slot + 1) % len(game_first_positions)
-            next_pos  = game_first_positions[next_slot]
+            next_pos = game_first_positions[next_slot]
             st.session_state["selected_window"] = window_ids[next_pos]
             st.session_state["window_selectbox"] = next_pos
             st.rerun()
@@ -231,8 +235,8 @@ def main() -> None:
         st.error(f"Game not found in PGN: `{row['game_id']}`")
         return
 
-    meta    = idx.game_meta(game)
-    moves   = idx.move_list(game)
+    meta = idx.game_meta(game)
+    moves = idx.move_list(game)
     ann_ply = int(row["ply_index"])
 
     if ann_ply > len(moves):
@@ -244,16 +248,14 @@ def main() -> None:
     # ── Game info bar ──────────────────────────────────────────────────
     c1, c2, c3, c4, c5 = st.columns([2, 0.4, 2, 1, 3])
     with c1:
-        st.metric("White", meta.white,
-                  delta=str(meta.white_elo) if meta.white_elo else None)
+        st.metric("White", meta.white, delta=str(meta.white_elo) if meta.white_elo else None)
     with c2:
         st.markdown(
             "<div style='text-align:center;font-size:1.4em;padding-top:1em'>vs</div>",
             unsafe_allow_html=True,
         )
     with c3:
-        st.metric("Black", meta.black,
-                  delta=str(meta.black_elo) if meta.black_elo else None)
+        st.metric("Black", meta.black, delta=str(meta.black_elo) if meta.black_elo else None)
     with c4:
         st.metric("Result", meta.result)
     with c5:
@@ -267,7 +269,9 @@ def main() -> None:
     board_col, ann_col = st.columns([1, 1], gap="large")
 
     with board_col:
-        history_len = len(row["history_moves_san"].split()) if row["history_moves_san"].strip() else 0
+        history_len = (
+            len(row["history_moves_san"].split()) if row["history_moves_san"].strip() else 0
+        )
         default_ply = max(0, min(ann_ply - history_len, len(moves)))
 
         ply = st.slider(
@@ -282,7 +286,7 @@ def main() -> None:
             moves[ply - 1].to_chess_move() if 0 < ply <= len(moves) else None
         )
         board = idx.board_at_ply(game, ply)
-        svg   = render_board_svg(board, last_move=last_move)
+        svg = render_board_svg(board, last_move=last_move)
         st.markdown(
             f'<img src="{svg_to_data_url(svg)}" width="420"/>',
             unsafe_allow_html=True,
@@ -299,7 +303,7 @@ def main() -> None:
 
         # ── Primary technique (auto-saves on change) ───────────────
         current_label = row["primary_label"]
-        label_options = [""] + PLAN_LABELS   # "" = not yet labelled
+        label_options = [""] + PLAN_LABELS  # "" = not yet labelled
 
         def _on_label_change() -> None:
             new_val = st.session_state[f"label_{chosen_wid}"]
@@ -338,8 +342,11 @@ def main() -> None:
         st.selectbox(
             "Secondary label",
             options=secondary_options,
-            index=secondary_options.index(current_secondary)
-                  if current_secondary in secondary_options else 0,
+            index=(
+                secondary_options.index(current_secondary)
+                if current_secondary in secondary_options
+                else 0
+            ),
             format_func=lambda x: x if x else "— none —",
             key=f"secondary_{chosen_wid}",
             on_change=_on_secondary_change,
@@ -359,15 +366,14 @@ def main() -> None:
 
         def _on_conf_change() -> None:
             new_val = st.session_state[f"conf_{chosen_wid}"]
-            st.session_state.df = save_field(
-                st.session_state.df, chosen_wid, "confidence", new_val
-            )
+            st.session_state.df = save_field(st.session_state.df, chosen_wid, "confidence", new_val)
 
         st.selectbox(
             "Confidence",
             options=CONFIDENCE_OPTIONS,
-            index=CONFIDENCE_OPTIONS.index(current_conf)
-                  if current_conf in CONFIDENCE_OPTIONS else 0,
+            index=(
+                CONFIDENCE_OPTIONS.index(current_conf) if current_conf in CONFIDENCE_OPTIONS else 0
+            ),
             format_func=lambda x: x if x else "— select —",
             key=f"conf_{chosen_wid}",
             on_change=_on_conf_change,
@@ -383,9 +389,7 @@ def main() -> None:
             placeholder="Optional free-text notes…",
         )
         if st.button("Save notes", key=f"save_notes_{chosen_wid}"):
-            st.session_state.df = save_field(
-                st.session_state.df, chosen_wid, "notes", notes_val
-            )
+            st.session_state.df = save_field(st.session_state.df, chosen_wid, "notes", notes_val)
             st.success("Notes saved.")
 
         st.markdown("---")
@@ -397,7 +401,7 @@ def _render_move_table(moves: list[MoveEntry], ann_ply: int, cur_ply: int) -> No
     rows_html = []
     for m in moves:
         move_num = (m.ply + 1) // 2
-        side     = "W" if m.ply % 2 == 1 else "B"
+        side = "W" if m.ply % 2 == 1 else "B"
         ann_mark = " ★" if m.ply == ann_ply else ""
         cur_mark = " ◀" if m.ply == cur_ply else ""
         bg = "#2a4a2a" if m.ply == cur_ply else ("#1a3a4a" if m.ply == ann_ply else "")
@@ -417,9 +421,7 @@ def _render_move_table(moves: list[MoveEntry], ann_ply: int, cur_ply: int) -> No
         "<th style='text-align:left;padding:4px 6px;border-bottom:1px solid #444'>#</th>"
         "<th style='text-align:left;padding:4px 8px;border-bottom:1px solid #444'>Move</th>"
         "<th style='text-align:left;padding:4px 6px;border-bottom:1px solid #444'>UCI</th>"
-        "</tr></thead><tbody>"
-        + "".join(rows_html)
-        + "</tbody></table></div>"
+        "</tr></thead><tbody>" + "".join(rows_html) + "</tbody></table></div>"
     )
     st.markdown(table, unsafe_allow_html=True)
 

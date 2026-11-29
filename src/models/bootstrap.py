@@ -27,7 +27,7 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -37,7 +37,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.tracking.fusion import PLAN_LABELS
+from src.tracking.fusion import PLAN_LABELS  # noqa: E402
 
 __all__ = [
     "cluster_bootstrap_f1",
@@ -48,21 +48,22 @@ logger = logging.getLogger(__name__)
 
 _SYSTEMS: Dict[str, str] = {
     "history_resnet": "hist_pred",
-    "single_board":   "single_pred",
-    "rule_baseline":  "rule_pred",
-    "hybrid":         "hybrid_pred",
+    "single_board": "single_pred",
+    "rule_baseline": "rule_pred",
+    "hybrid": "hybrid_pred",
 }
 
 
 # ── Core bootstrap algorithm ─────────────────────────────────────────────────
 
+
 def cluster_bootstrap_f1(
-    game_ids:   np.ndarray,
-    y_true:     np.ndarray,
-    y_pred:     np.ndarray,
+    game_ids: np.ndarray,
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
     n_bootstrap: int = 1_000,
-    seed:       int  = 42,
-    alpha:      float = 0.05,
+    seed: int = 42,
+    alpha: float = 0.05,
 ) -> Dict[str, float]:
     """Cluster bootstrap for Macro-F1 with game-level resampling.
 
@@ -78,9 +79,9 @@ def cluster_bootstrap_f1(
         Dict with keys ``mean``, ``ci_lower``, ``ci_upper``, ``std``,
         ``n_windows``, ``n_games``.
     """
-    rng        = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)
     unique_ids = np.unique(game_ids)
-    n_games    = len(unique_ids)
+    n_games = len(unique_ids)
 
     # Build an index: game_id → row indices
     id_to_idx: Dict[str, np.ndarray] = {}
@@ -94,7 +95,7 @@ def cluster_bootstrap_f1(
         indices = np.concatenate([id_to_idx[gid] for gid in sampled_ids])
         y_t = y_true[indices]
         y_p = y_pred[indices]
-        f1  = f1_score(y_t, y_p, labels=PLAN_LABELS, average="macro", zero_division=0)
+        f1 = f1_score(y_t, y_p, labels=PLAN_LABELS, average="macro", zero_division=0)
         boot_f1s.append(f1)
 
     boot_arr = np.array(boot_f1s)
@@ -102,22 +103,23 @@ def cluster_bootstrap_f1(
     upper = float(np.percentile(boot_arr, (1 - alpha / 2) * 100))
 
     return {
-        "mean":      round(float(boot_arr.mean()), 4),
-        "ci_lower":  round(lower, 4),
-        "ci_upper":  round(upper, 4),
-        "std":       round(float(boot_arr.std()), 4),
+        "mean": round(float(boot_arr.mean()), 4),
+        "ci_lower": round(lower, 4),
+        "ci_upper": round(upper, 4),
+        "std": round(float(boot_arr.std()), 4),
         "n_windows": int(len(y_true)),
-        "n_games":   int(n_games),
+        "n_games": int(n_games),
     }
 
 
 # ── Main entry point ──────────────────────────────────────────────────────────
 
+
 def run_bootstrap(
-    results_csv:  str | Path,
-    output_dir:   str | Path,
-    n_bootstrap:  int = 1_000,
-    seed:         int = 42,
+    results_csv: str | Path,
+    output_dir: str | Path,
+    n_bootstrap: int = 1_000,
+    seed: int = 42,
 ) -> Dict[str, Dict]:
     """Compute bootstrap CIs for all four systems and save to JSON.
 
@@ -131,12 +133,12 @@ def run_bootstrap(
         Dict mapping system key → bootstrap result dict.
     """
     results_csv = Path(results_csv)
-    output_dir  = Path(output_dir)
+    output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    df       = pd.read_csv(results_csv)
+    df = pd.read_csv(results_csv)
     game_ids = df["game_id"].values
-    y_true   = df["true_label"].values
+    y_true = df["true_label"].values
 
     all_cis: Dict[str, Dict] = {}
 
@@ -148,13 +150,18 @@ def run_bootstrap(
         y_pred = df[pred_col].values
         logger.info(
             "Bootstrapping %s (%d iterations, %d games)…",
-            sys_key, n_bootstrap, len(np.unique(game_ids))
+            sys_key,
+            n_bootstrap,
+            len(np.unique(game_ids)),
         )
         ci = cluster_bootstrap_f1(game_ids, y_true, y_pred, n_bootstrap=n_bootstrap, seed=seed)
         all_cis[sys_key] = ci
         logger.info(
             "  %s: Macro-F1 = %.4f  [95%% CI: %.4f, %.4f]",
-            sys_key, ci["mean"], ci["ci_lower"], ci["ci_upper"]
+            sys_key,
+            ci["mean"],
+            ci["ci_lower"],
+            ci["ci_upper"],
         )
 
     out_path = output_dir / "bootstrap_confidence_intervals.json"
@@ -167,13 +174,14 @@ def run_bootstrap(
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
+
 def _cli() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     p = argparse.ArgumentParser(description="MindCheck game-cluster bootstrap CI")
-    p.add_argument("--results",      required=True, help="Path to evaluation_results.csv")
-    p.add_argument("--output_dir",   default="experiments/", help="Output directory")
-    p.add_argument("--n_bootstrap",  type=int, default=1_000)
-    p.add_argument("--seed",         type=int, default=42)
+    p.add_argument("--results", required=True, help="Path to evaluation_results.csv")
+    p.add_argument("--output_dir", default="experiments/", help="Output directory")
+    p.add_argument("--n_bootstrap", type=int, default=1_000)
+    p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
     run_bootstrap(args.results, args.output_dir, args.n_bootstrap, args.seed)
 

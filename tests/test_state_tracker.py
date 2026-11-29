@@ -7,27 +7,27 @@ import pytest
 
 from src.tracking.state_tracker import (
     NO_PLAN,
+    PlyRecord,
     TemporalPlanTracker,
     _backtrack_onset,
     compute_progress_score,
     compute_threat_score,
-    PlyRecord,
-    PlayerPlanState,
 )
 
 LABELS = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "NO_PLAN"]
 
 
 def _uniform() -> dict:
-    return {l: 1 / 6 for l in LABELS}
+    return {lbl: 1 / 6 for lbl in LABELS}
 
 
 def _spike(label: str, conf: float = 0.80) -> dict:
     rem = (1.0 - conf) / (len(LABELS) - 1)
-    return {l: conf if l == label else rem for l in LABELS}
+    return {lbl: conf if lbl == label else rem for lbl in LABELS}
 
 
 # ── Activation ────────────────────────────────────────────────────────────────
+
 
 def test_activation_requires_two_consecutive_plies():
     t = TemporalPlanTracker()
@@ -43,7 +43,7 @@ def test_activation_requires_two_consecutive_plies():
 def test_single_spike_does_not_activate():
     t = TemporalPlanTracker()
     t.update(1, chess.WHITE, _spike("K_STORM"))
-    t.update(3, chess.WHITE, _uniform())   # noise after spike
+    t.update(3, chess.WHITE, _uniform())  # noise after spike
     assert t.white.active_plan == NO_PLAN
 
 
@@ -56,6 +56,7 @@ def test_activation_records_onset_ply():
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────
+
 
 def test_active_plan_survives_one_dip():
     t = TemporalPlanTracker()
@@ -70,6 +71,7 @@ def test_active_plan_survives_one_dip():
 
 
 # ── Switching ─────────────────────────────────────────────────────────────────
+
 
 def test_switch_requires_two_contradicting_plies():
     t = TemporalPlanTracker()
@@ -89,6 +91,7 @@ def test_switch_requires_two_contradicting_plies():
 
 # ── Decay ─────────────────────────────────────────────────────────────────────
 
+
 def test_no_plan_streak_decays_active_plan():
     t = TemporalPlanTracker()
     # Activate Q_EXP
@@ -104,6 +107,7 @@ def test_no_plan_streak_decays_active_plan():
 
 # ── White / Black independence ────────────────────────────────────────────────
 
+
 def test_white_and_black_track_independently():
     t = TemporalPlanTracker()
     # Activate different plans for each colour
@@ -118,10 +122,11 @@ def test_white_and_black_track_independently():
 
 # ── Onset backtracking ────────────────────────────────────────────────────────
 
+
 def test_backtrack_onset_finds_earliest_evidence():
     history = [
-        PlyRecord(ply=10, probs=_spike("OUTPOST", 0.30)),   # below threshold
-        PlyRecord(ply=12, probs=_spike("OUTPOST", 0.40)),   # above 0.35
+        PlyRecord(ply=10, probs=_spike("OUTPOST", 0.30)),  # below threshold
+        PlyRecord(ply=12, probs=_spike("OUTPOST", 0.40)),  # above 0.35
         PlyRecord(ply=14, probs=_spike("OUTPOST", 0.60)),
         PlyRecord(ply=16, probs=_spike("OUTPOST", 0.75)),
     ]
@@ -140,6 +145,7 @@ def test_backtrack_onset_at_first_ply():
 
 # ── Timeline ──────────────────────────────────────────────────────────────────
 
+
 def test_timeline_records_plan_switch():
     t = TemporalPlanTracker()
     for ply in (1, 3):
@@ -153,7 +159,10 @@ def test_timeline_records_plan_switch():
 
 # ── Progress / Threat bounds ──────────────────────────────────────────────────
 
-@pytest.mark.parametrize("plan", ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", NO_PLAN])
+
+@pytest.mark.parametrize(
+    "plan", ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", NO_PLAN]
+)
 def test_progress_score_in_bounds(plan):
     board = chess.Board()
     score = compute_progress_score(plan, board)

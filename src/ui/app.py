@@ -20,25 +20,24 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-import chess
-import chess.pgn
-import chess.svg
-import streamlit as st
+import chess  # noqa: E402
+import chess.pgn  # noqa: E402
+import chess.svg  # noqa: E402
+import streamlit as st  # noqa: E402
 
-from src.ui.game_loader import GameIndex, render_game_loader
-from src.ui.navigator import render_move_navigator
-from src.ui.inference_runner import (
+from src.ui.board_view import build_overlay_data, render_svg_board  # noqa: E402
+from src.ui.charts import render_plan_badge, render_probability_bars  # noqa: E402
+from src.ui.engine_panel import render_engine_panel  # noqa: E402
+from src.ui.evidence_view import render_evidence_accordion  # noqa: E402
+from src.ui.game_loader import render_game_loader  # noqa: E402
+from src.ui.inference_runner import (  # noqa: E402
     InferenceEngine,
     PlyAnalysis,
     get_inference_engine,
     run_full_game_analysis,
-    PLAN_LABELS,
 )
-from src.ui.board_view import render_svg_board, build_overlay_data
-from src.ui.charts import render_plan_badge, render_probability_bars
-from src.ui.timeline import render_plan_timeline
-from src.ui.evidence_view import render_evidence_accordion
-from src.ui.engine_panel import render_engine_panel, get_stockfish_analyzer
+from src.ui.navigator import render_move_navigator  # noqa: E402
+from src.ui.timeline import render_plan_timeline  # noqa: E402
 
 # ── Page config ───────────────────────────────────────────────────────────────
 
@@ -50,23 +49,25 @@ st.set_page_config(
 
 # ── Session state initialisation (Subtask 2.4.1) ─────────────────────────────
 
+
 def _init_state() -> None:
     defaults = {
-        "current_ply":      0,
-        "game_moves":       [],       # list of chess.Move
-        "board_positions":  [],       # list of chess.Board (position after each ply)
-        "board_fens":       (),       # tuple of FEN strings for cache key
-        "game_metadata":    {},       # headers dict
-        "game_id":          "",       # cache-invalidation key
-        "is_playing":       False,
-        "analysis_cache":   {},       # ply -> PlyAnalysis
-        "full_analysis":    [],       # pre-computed list[PlyAnalysis]
-        "analysis_ready":   False,
-        "last_game_id":     "",
+        "current_ply": 0,
+        "game_moves": [],  # list of chess.Move
+        "board_positions": [],  # list of chess.Board (position after each ply)
+        "board_fens": (),  # tuple of FEN strings for cache key
+        "game_metadata": {},  # headers dict
+        "game_id": "",  # cache-invalidation key
+        "is_playing": False,
+        "analysis_cache": {},  # ply -> PlyAnalysis
+        "full_analysis": [],  # pre-computed list[PlyAnalysis]
+        "analysis_ready": False,
+        "last_game_id": "",
     }
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
+
 
 _init_state()
 
@@ -108,16 +109,16 @@ if game is not None:
             boards.append(board)
             moves.append(move)
 
-        st.session_state["game_moves"]      = moves
+        st.session_state["game_moves"] = moves
         st.session_state["board_positions"] = boards
-        st.session_state["board_fens"]      = tuple(b.fen() for b in boards)
-        st.session_state["game_metadata"]   = dict(h)
-        st.session_state["game_id"]         = gid
-        st.session_state["current_ply"]     = 0
-        st.session_state["is_playing"]      = False
-        st.session_state["full_analysis"]   = []
-        st.session_state["analysis_ready"]  = False
-        st.session_state["last_game_id"]    = gid
+        st.session_state["board_fens"] = tuple(b.fen() for b in boards)
+        st.session_state["game_metadata"] = dict(h)
+        st.session_state["game_id"] = gid
+        st.session_state["current_ply"] = 0
+        st.session_state["is_playing"] = False
+        st.session_state["full_analysis"] = []
+        st.session_state["analysis_ready"] = False
+        st.session_state["last_game_id"] = gid
 
     # Pre-compute full game analysis (cached by game_id)
     if not st.session_state["analysis_ready"] and len(st.session_state["board_fens"]) > 1:
@@ -127,7 +128,7 @@ if game is not None:
                 st.session_state["game_id"],
                 st.session_state["board_fens"],
             )
-            st.session_state["full_analysis"]  = analysis_list
+            st.session_state["full_analysis"] = analysis_list
             st.session_state["analysis_ready"] = True
         except Exception as exc:
             st.warning(f"Analysis pre-computation failed: {exc}")
@@ -141,36 +142,40 @@ if game is None:
     st.stop()
 
 # Gather state
-boards       = st.session_state["board_positions"]
-moves        = st.session_state["game_moves"]
-meta         = st.session_state["game_metadata"]
-current_ply  = int(st.session_state["current_ply"])
-total_plies  = len(moves)
+boards = st.session_state["board_positions"]
+moves = st.session_state["game_moves"]
+meta = st.session_state["game_metadata"]
+current_ply = int(st.session_state["current_ply"])
+total_plies = len(moves)
 
 # Build MoveEntry list for the navigator display label
-from src.ui.game_loader import MoveEntry
+from src.ui.game_loader import MoveEntry  # noqa: E402
 
 move_entries: list[MoveEntry] = []
 _b = game.board()
 for _m in game.mainline_moves():
     _san = _b.san(_m)
     _b.push(_m)
-    move_entries.append(
-        MoveEntry(ply=_b.ply(), san=_san, uci=_m.uci(), fen=_b.fen())
-    )
+    move_entries.append(MoveEntry(ply=_b.ply(), san=_san, uci=_m.uci(), fen=_b.fen()))
 
 # ── Game metadata banner ──────────────────────────────────────────────────────
 
 col_white, col_vs, col_black, col_event = st.columns([2, 0.5, 2, 3])
 with col_white:
     elo_w = meta.get("WhiteElo", "")
-    st.metric("White", meta.get("White", "?"), delta=f"Elo {elo_w}" if elo_w else None, delta_color="off")
+    st.metric(
+        "White", meta.get("White", "?"), delta=f"Elo {elo_w}" if elo_w else None, delta_color="off"
+    )
 with col_vs:
-    st.markdown("<div style='text-align:center;font-size:1.4em;padding-top:0.5em'>vs</div>",
-                unsafe_allow_html=True)
+    st.markdown(
+        "<div style='text-align:center;font-size:1.4em;padding-top:0.5em'>vs</div>",
+        unsafe_allow_html=True,
+    )
 with col_black:
     elo_b = meta.get("BlackElo", "")
-    st.metric("Black", meta.get("Black", "?"), delta=f"Elo {elo_b}" if elo_b else None, delta_color="off")
+    st.metric(
+        "Black", meta.get("Black", "?"), delta=f"Elo {elo_b}" if elo_b else None, delta_color="off"
+    )
 with col_event:
     st.caption(
         f"**{meta.get('Event', '?')}** · {meta.get('Date', '?')}  \n"
@@ -188,13 +193,15 @@ st.divider()
 
 # ── Main tabs ────────────────────────────────────────────────────────────────
 
-tab_board, tab_analysis, tab_engine = st.tabs([
-    "♟ Board & Timeline",
-    "📊 Plan Analysis",
-    "🔍 Engine Counterplay",
-])
+tab_board, tab_analysis, tab_engine = st.tabs(
+    [
+        "♟ Board & Timeline",
+        "📊 Plan Analysis",
+        "🔍 Engine Counterplay",
+    ]
+)
 
-col_board   = tab_board
+col_board = tab_board
 col_analysis = tab_analysis
 
 # Current board
@@ -219,6 +226,7 @@ with col_board:
 
     if _pa_board is not None:
         from src.rules.fact_extractor import ChessFactExtractor
+
         _extractor = ChessFactExtractor()
         _facts = _extractor.extract_facts(current_board, ply_index=current_ply)
         _arrows, _fills = build_overlay_data(
@@ -311,6 +319,7 @@ with col_analysis:
             # ── Evidence accordion ────────────────────────────────────────
             st.divider()
             from src.rules.fact_extractor import ChessFactExtractor as _FE2
+
             _facts2 = _FE2().extract_facts(current_board, ply_index=current_ply)
             render_evidence_accordion(
                 facts=_facts2,
@@ -326,12 +335,16 @@ with col_analysis:
                 ws = pa.white_state
                 st.markdown(f"**White:** {ws.active_plan}")
                 if ws.active_plan != "NO_PLAN":
-                    st.caption(f"Since ply {ws.onset_ply} · {ws.consecutive_plies_active} consecutive")
+                    st.caption(
+                        f"Since ply {ws.onset_ply} · {ws.consecutive_plies_active} consecutive"
+                    )
             with tc2:
                 bs = pa.black_state
                 st.markdown(f"**Black:** {bs.active_plan}")
                 if bs.active_plan != "NO_PLAN":
-                    st.caption(f"Since ply {bs.onset_ply} · {bs.consecutive_plies_active} consecutive")
+                    st.caption(
+                        f"Since ply {bs.onset_ply} · {bs.consecutive_plies_active} consecutive"
+                    )
 
         else:
             st.info(f"No analysis for ply {current_ply}.")
@@ -353,10 +366,10 @@ with tab_engine:
                 _detected_plan = _pa_eng.fused.predicted_class
                 _attacker_color = _pa_eng.color
             else:
-                _detected_plan  = "NO_PLAN"
+                _detected_plan = "NO_PLAN"
                 _attacker_color = chess.WHITE
         else:
-            _detected_plan  = "NO_PLAN"
+            _detected_plan = "NO_PLAN"
             _attacker_color = chess.WHITE
 
         render_engine_panel(

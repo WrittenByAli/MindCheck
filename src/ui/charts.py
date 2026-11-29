@@ -12,7 +12,7 @@ Owner: Muhammad Ali (24I-3158).
 
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Dict
 
 import streamlit as st
 
@@ -24,12 +24,12 @@ __all__ = [
 
 # ── Per-plan accent colours (mirror app.py banner colours) ───────────────────
 PLAN_COLOURS: Dict[str, str] = {
-    "K_STORM":        "#e74c3c",   # crimson
-    "Q_EXP":          "#3498db",   # blue
-    "OUTPOST":        "#f1c40f",   # gold
-    "ROOK_FILE":      "#9b59b6",   # purple
-    "CHAIN_UNDERMINE":"#e67e22",   # orange
-    "NO_PLAN":        "#7f8c8d",   # grey
+    "K_STORM": "#e74c3c",  # crimson
+    "Q_EXP": "#3498db",  # blue
+    "OUTPOST": "#f1c40f",  # gold
+    "ROOK_FILE": "#9b59b6",  # purple
+    "CHAIN_UNDERMINE": "#e67e22",  # orange
+    "NO_PLAN": "#7f8c8d",  # grey
 }
 
 # Confidence threshold below which the system abstains
@@ -50,16 +50,16 @@ def render_plan_badge(
     """
     if is_abstained:
         label = "Abstained"
-        bg    = "#7f8c8d"
-        fg    = "#ffffff"
+        bg = "#7f8c8d"
+        fg = "#ffffff"
     elif is_transitioning:
         label = "In Transition"
-        bg    = "#f39c12"
-        fg    = "#ffffff"
+        bg = "#f39c12"
+        fg = "#ffffff"
     else:
         label = "Active"
-        bg    = PLAN_COLOURS.get(predicted_class, "#2c3e50")
-        fg    = "#ffffff"
+        bg = PLAN_COLOURS.get(predicted_class, "#2c3e50")
+        fg = "#ffffff"
 
     plan_display = predicted_class.replace("_", " ")
     st.markdown(
@@ -117,7 +117,8 @@ def render_probability_bars(
         pct = int(score * 100)
 
         label_style = (
-            "font-weight:700;font-size:0.85rem;" if is_winner
+            "font-weight:700;font-size:0.85rem;"
+            if is_winner
             else "font-weight:400;font-size:0.82rem;color:#bdc3c7;"
         )
 

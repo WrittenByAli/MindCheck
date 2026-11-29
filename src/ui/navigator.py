@@ -12,8 +12,6 @@ from __future__ import annotations
 import time
 from typing import List
 
-import chess
-import chess.pgn
 import streamlit as st
 
 __all__ = ["render_move_navigator"]

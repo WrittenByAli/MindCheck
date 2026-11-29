@@ -55,8 +55,8 @@ def render_evidence_accordion(
         explanation: Explanation card from :class:`~src.tracking.explanations.ExplanationCard`.
         attacker:    Side whose perspective is used (affects "our" / "their" labels).
     """
-    side  = "White" if attacker == chess.WHITE else "Black"
-    opp   = "Black" if attacker == chess.WHITE else "White"
+    side = "White" if attacker == chess.WHITE else "Black"
+    opp = "Black" if attacker == chess.WHITE else "White"
 
     if facts is None:
         st.info("No board facts available for this position.")
@@ -78,8 +78,7 @@ def render_evidence_accordion(
         with col1:
             st.markdown(f"**{side} pawns**")
             our_chains = (
-                facts.white_pawn_chains if attacker == chess.WHITE
-                else facts.black_pawn_chains
+                facts.white_pawn_chains if attacker == chess.WHITE else facts.black_pawn_chains
             )
             chain_len = max((len(c) for c in our_chains), default=0)
             st.metric("Longest chain", chain_len)
@@ -87,8 +86,7 @@ def render_evidence_accordion(
         with col2:
             st.markdown(f"**{opp} pawns**")
             opp_chains = (
-                facts.black_pawn_chains if attacker == chess.WHITE
-                else facts.white_pawn_chains
+                facts.black_pawn_chains if attacker == chess.WHITE else facts.white_pawn_chains
             )
             opp_chain_len = max((len(c) for c in opp_chains), default=0)
             st.metric("Longest chain", opp_chain_len)
@@ -106,7 +104,8 @@ def render_evidence_accordion(
         with col1:
             st.markdown(f"**{side} outposts**")
             our_outposts = (
-                facts.white_occupied_outposts if attacker == chess.WHITE
+                facts.white_occupied_outposts
+                if attacker == chess.WHITE
                 else facts.black_occupied_outposts
             )
             if our_outposts:
@@ -117,7 +116,8 @@ def render_evidence_accordion(
         with col2:
             st.markdown(f"**{opp} outposts**")
             opp_outposts = (
-                facts.black_occupied_outposts if attacker == chess.WHITE
+                facts.black_occupied_outposts
+                if attacker == chess.WHITE
                 else facts.white_occupied_outposts
             )
             if opp_outposts:
@@ -136,23 +136,27 @@ def render_evidence_accordion(
         with col1:
             st.markdown(f"**Open files:** {_fmt_files(facts.open_files)}")
             our_semi = (
-                facts.white_semi_open_files if attacker == chess.WHITE
+                facts.white_semi_open_files
+                if attacker == chess.WHITE
                 else facts.black_semi_open_files
             )
             st.markdown(f"**{side} semi-open:** {_fmt_files(our_semi)}")
             our_batteries = (
-                facts.white_rook_batteries if attacker == chess.WHITE
+                facts.white_rook_batteries
+                if attacker == chess.WHITE
                 else facts.black_rook_batteries
             )
             st.markdown(f"**{side} rook batteries:** {_fmt_files(our_batteries)}")
         with col2:
             opp_semi = (
-                facts.black_semi_open_files if attacker == chess.WHITE
+                facts.black_semi_open_files
+                if attacker == chess.WHITE
                 else facts.white_semi_open_files
             )
             st.markdown(f"**{opp} semi-open:** {_fmt_files(opp_semi)}")
             opp_batteries = (
-                facts.black_rook_batteries if attacker == chess.WHITE
+                facts.black_rook_batteries
+                if attacker == chess.WHITE
                 else facts.white_rook_batteries
             )
             st.markdown(f"**{opp} rook batteries:** {_fmt_files(opp_batteries)}")

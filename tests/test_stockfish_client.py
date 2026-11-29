@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import List, Optional
-from unittest.mock import MagicMock, patch, PropertyMock
+from typing import Optional
+from unittest.mock import MagicMock, patch
 
 import chess
 import chess.engine
@@ -20,22 +20,21 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.utils.stockfish_client import (
+from src.utils.stockfish_client import (  # noqa: E402
     EngineCandidateMove,
     StockfishAnalyzer,
-    ThreatDelta,
     _disruption_note,
 )
 
-
 # ── Fixtures ──────────────────────────────────────────────────────────────────
+
 
 @pytest.fixture
 def opening_board() -> chess.Board:
     b = chess.Board()
     for san in ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"]:
         b.push_san(san)
-    return b   # Black to move
+    return b  # Black to move
 
 
 @pytest.fixture
@@ -43,12 +42,11 @@ def ruy_board_white() -> chess.Board:
     b = chess.Board()
     for san in ["e4", "e5", "Nf3"]:
         b.push_san(san)
-    return b   # Black to move  — attacker = White
+    return b  # Black to move  — attacker = White
 
 
 def _make_info(move_uci: str, cp: Optional[int] = 30, mate: Optional[int] = None):
     """Build a minimal mock info dict as chess.engine.analyse returns."""
-    board = chess.Board()
     info = {
         "pv": [chess.Move.from_uci(move_uci)],
     }
@@ -69,6 +67,7 @@ def _make_info(move_uci: str, cp: Optional[int] = 30, mate: Optional[int] = None
 
 # ── Subtask 2.6.1: binary discovery and fallback ──────────────────────────────
 
+
 class TestStockfishAvailability:
     def test_unavailable_when_no_binary(self):
         with patch("src.utils.stockfish_client.StockfishAnalyzer._find_binary", return_value=None):
@@ -82,15 +81,25 @@ class TestStockfishAvailability:
 
     def test_available_when_binary_found(self):
         mock_engine = MagicMock(spec=chess.engine.SimpleEngine)
-        with patch("src.utils.stockfish_client.StockfishAnalyzer._find_binary", return_value="/usr/bin/stockfish"), \
-             patch("chess.engine.SimpleEngine.popen_uci", return_value=mock_engine):
+        with (
+            patch(
+                "src.utils.stockfish_client.StockfishAnalyzer._find_binary",
+                return_value="/usr/bin/stockfish",
+            ),
+            patch("chess.engine.SimpleEngine.popen_uci", return_value=mock_engine),
+        ):
             analyzer = StockfishAnalyzer()
         assert analyzer.is_available is True
         analyzer.close()
 
     def test_unavailable_when_popen_raises(self):
-        with patch("src.utils.stockfish_client.StockfishAnalyzer._find_binary", return_value="/bad/path"), \
-             patch("chess.engine.SimpleEngine.popen_uci", side_effect=Exception("not found")):
+        with (
+            patch(
+                "src.utils.stockfish_client.StockfishAnalyzer._find_binary",
+                return_value="/bad/path",
+            ),
+            patch("chess.engine.SimpleEngine.popen_uci", side_effect=Exception("not found")),
+        ):
             analyzer = StockfishAnalyzer()
         assert analyzer.is_available is False
         assert "Stockfish engine not detected" in analyzer.unavailable_reason
@@ -108,6 +117,7 @@ class TestStockfishAvailability:
 
 
 # ── Subtask 2.6.2: analyze_defense ───────────────────────────────────────────
+
 
 class TestAnalyzeDefense:
     def _make_analyzer_with_mock_engine(self, analyse_return):
@@ -189,6 +199,7 @@ class TestAnalyzeDefense:
 
 # ── Subtask 2.6.3: compute_threat_delta ──────────────────────────────────────
 
+
 class TestComputeThreatDelta:
     def _analyzer(self):
         a = StockfishAnalyzer.__new__(StockfishAnalyzer)
@@ -200,8 +211,11 @@ class TestComputeThreatDelta:
 
     def _cand(self, san: str, cp: int) -> EngineCandidateMove:
         return EngineCandidateMove(
-            move_san=san, move_uci="e2e4",
-            eval_cp=cp, is_mate=False, mate_moves=None,
+            move_san=san,
+            move_uci="e2e4",
+            eval_cp=cp,
+            is_mate=False,
+            mate_moves=None,
             strategic_disruption_note="",
         )
 
@@ -228,31 +242,40 @@ class TestComputeThreatDelta:
         candidates = [self._cand("Nd5", 80), self._cand("h6", 10)]
         delta = a.compute_threat_delta(chess.Board(), candidates)
         assert delta.proactive_san == "Nd5"
-        assert delta.passive_san   == "h6"
+        assert delta.passive_san == "h6"
 
     def test_interpretation_positive(self):
         a = self._analyzer()
         candidates = [self._cand("Nd5", 300), self._cand("h6", 50)]
         delta = a.compute_threat_delta(chess.Board(), candidates)
-        assert "gains" in delta.interpretation.lower() or "proactive" in delta.interpretation.lower()
+        assert (
+            "gains" in delta.interpretation.lower() or "proactive" in delta.interpretation.lower()
+        )
 
     def test_interpretation_marginal(self):
         a = self._analyzer()
         candidates = [self._cand("Nd5", 55), self._cand("h6", 50)]
         delta = a.compute_threat_delta(chess.Board(), candidates)
-        assert "marginally" in delta.interpretation.lower() or "better" in delta.interpretation.lower()
+        assert (
+            "marginally" in delta.interpretation.lower() or "better" in delta.interpretation.lower()
+        )
 
     def test_interpretation_no_difference(self):
         a = self._analyzer()
         candidates = [self._cand("Nd5", 50), self._cand("h6", 60)]
         delta = a.compute_threat_delta(chess.Board(), candidates)
-        assert "little" in delta.interpretation.lower() or "difference" in delta.interpretation.lower()
+        assert (
+            "little" in delta.interpretation.lower() or "difference" in delta.interpretation.lower()
+        )
 
     def test_mate_candidate_uses_large_cp(self):
         a = self._analyzer()
         mate_cand = EngineCandidateMove(
-            move_san="Qh7#", move_uci="d1h7",
-            eval_cp=None, is_mate=True, mate_moves=1,
+            move_san="Qh7#",
+            move_uci="d1h7",
+            eval_cp=None,
+            is_mate=True,
+            mate_moves=1,
             strategic_disruption_note="",
         )
         passive = self._cand("h6", 50)
@@ -263,11 +286,27 @@ class TestComputeThreatDelta:
 
 # ── Disruption note heuristics ────────────────────────────────────────────────
 
+
 class TestDisruptionNote:
     def test_outpost_plan_knight_attack_note(self):
         # Position where White has knight on e5 (outpost) and Black can attack it
         b = chess.Board()
-        for san in ["e4", "d6", "Nf3", "Nf6", "d4", "g6", "Nc3", "Bg7", "Be3", "O-O", "Qd2", "Nc6", "O-O-O", "e5"]:
+        for san in [
+            "e4",
+            "d6",
+            "Nf3",
+            "Nf6",
+            "d4",
+            "g6",
+            "Nc3",
+            "Bg7",
+            "Be3",
+            "O-O",
+            "Qd2",
+            "Nc6",
+            "O-O-O",
+            "e5",
+        ]:
             try:
                 b.push_san(san)
             except Exception:
@@ -308,32 +347,41 @@ class TestDisruptionNote:
 
 # ── EngineCandidateMove dataclass ─────────────────────────────────────────────
 
+
 class TestEngineCandidateMove:
     def test_all_fields_accessible(self):
         c = EngineCandidateMove(
-            move_san="Nd5", move_uci="f6d5",
-            eval_cp=50, is_mate=False, mate_moves=None,
+            move_san="Nd5",
+            move_uci="f6d5",
+            eval_cp=50,
+            is_mate=False,
+            mate_moves=None,
             strategic_disruption_note="Counter-strikes in center",
         )
         assert c.move_san == "Nd5"
-        assert c.eval_cp  == 50
+        assert c.eval_cp == 50
         assert not c.is_mate
         assert c.strategic_disruption_note == "Counter-strikes in center"
 
 
 # ── StockfishAnalyzer.close() ─────────────────────────────────────────────────
 
+
 class TestClose:
     def test_close_safe_when_unavailable(self):
         with patch("src.utils.stockfish_client.StockfishAnalyzer._find_binary", return_value=None):
             analyzer = StockfishAnalyzer()
-        analyzer.close()   # should not raise
+        analyzer.close()  # should not raise
         assert not analyzer.is_available
 
     def test_close_calls_engine_quit(self):
         mock_engine = MagicMock(spec=chess.engine.SimpleEngine)
-        with patch("src.utils.stockfish_client.StockfishAnalyzer._find_binary", return_value="/mock/sf"), \
-             patch("chess.engine.SimpleEngine.popen_uci", return_value=mock_engine):
+        with (
+            patch(
+                "src.utils.stockfish_client.StockfishAnalyzer._find_binary", return_value="/mock/sf"
+            ),
+            patch("chess.engine.SimpleEngine.popen_uci", return_value=mock_engine),
+        ):
             analyzer = StockfishAnalyzer()
         analyzer.close()
         mock_engine.quit.assert_called_once()

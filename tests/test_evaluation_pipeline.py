@@ -15,13 +15,11 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import List
-from unittest.mock import MagicMock, patch
 
 import numpy as np
 
@@ -29,12 +27,16 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.models.bootstrap import cluster_bootstrap_f1, run_bootstrap
-from src.models.metrics import compute_metrics, generate_all_metrics, plot_confusion_matrix
-from src.tracking.fusion import PLAN_LABELS
-
+from src.models.bootstrap import cluster_bootstrap_f1, run_bootstrap  # noqa: E402
+from src.models.metrics import (  # noqa: E402
+    compute_metrics,
+    generate_all_metrics,
+    plot_confusion_matrix,
+)
+from src.tracking.fusion import PLAN_LABELS  # noqa: E402
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _perfect_labels(n: int = 30) -> tuple[List[str], List[str]]:
     """Return y_true == y_pred cycling through all 6 classes."""
@@ -66,18 +68,20 @@ def _make_results_csv(tmp_dir: Path, n: int = 60, seed: int = 42) -> Path:
     for i in range(n):
         game_id = game_pool[i % len(game_pool)]
         true_lbl = PLAN_LABELS[rng.integers(0, 6)]
-        rows.append({
-            "window_id":   f"win_{i}",
-            "game_id":     game_id,
-            "ply_index":   str(i * 2),
-            "turn":        "white" if i % 2 == 0 else "black",
-            "fen_current": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-            "true_label":  true_lbl,
-            "hist_pred":   PLAN_LABELS[rng.integers(0, 6)],
-            "single_pred": PLAN_LABELS[rng.integers(0, 6)],
-            "rule_pred":   PLAN_LABELS[rng.integers(0, 6)],
-            "hybrid_pred": PLAN_LABELS[rng.integers(0, 6)],
-        })
+        rows.append(
+            {
+                "window_id": f"win_{i}",
+                "game_id": game_id,
+                "ply_index": str(i * 2),
+                "turn": "white" if i % 2 == 0 else "black",
+                "fen_current": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                "true_label": true_lbl,
+                "hist_pred": PLAN_LABELS[rng.integers(0, 6)],
+                "single_pred": PLAN_LABELS[rng.integers(0, 6)],
+                "rule_pred": PLAN_LABELS[rng.integers(0, 6)],
+                "hybrid_pred": PLAN_LABELS[rng.integers(0, 6)],
+            }
+        )
 
     fieldnames = list(rows[0].keys())
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -89,6 +93,7 @@ def _make_results_csv(tmp_dir: Path, n: int = 60, seed: int = 42) -> Path:
 
 
 # ── compute_metrics ───────────────────────────────────────────────────────────
+
 
 class TestComputeMetrics(unittest.TestCase):
 
@@ -159,6 +164,7 @@ class TestComputeMetrics(unittest.TestCase):
 
 # ── plot_confusion_matrix ─────────────────────────────────────────────────────
 
+
 class TestPlotConfusionMatrix(unittest.TestCase):
 
     def test_creates_png_file(self):
@@ -187,6 +193,7 @@ class TestPlotConfusionMatrix(unittest.TestCase):
 
 
 # ── cluster_bootstrap_f1 ──────────────────────────────────────────────────────
+
 
 class TestClusterBootstrapF1(unittest.TestCase):
 
@@ -234,7 +241,6 @@ class TestClusterBootstrapF1(unittest.TestCase):
         self.assertEqual(result["n_games"], 10)
 
     def test_perfect_preds_high_mean(self):
-        rng = np.random.default_rng(0)
         game_ids = np.array([f"g{i % 5}" for i in range(30)])
         y_true = np.array([PLAN_LABELS[i % 6] for i in range(30)])
         y_pred = y_true.copy()
@@ -258,6 +264,7 @@ class TestClusterBootstrapF1(unittest.TestCase):
 
 
 # ── run_bootstrap (end-to-end) ────────────────────────────────────────────────
+
 
 class TestRunBootstrap(unittest.TestCase):
 
@@ -298,6 +305,7 @@ class TestRunBootstrap(unittest.TestCase):
 
 
 # ── generate_all_metrics (end-to-end) ─────────────────────────────────────────
+
 
 class TestGenerateAllMetrics(unittest.TestCase):
 
@@ -356,32 +364,36 @@ class TestGenerateAllMetrics(unittest.TestCase):
 
 # ── BenchmarkRunner (mocked model) ────────────────────────────────────────────
 
+
 class TestBenchmarkRunner(unittest.TestCase):
 
     def _sample_record(self, label: str = "K_STORM", turn: str = "white") -> dict:
         return {
             "window_id": "test_win_1",
-            "game_id":   "test_game_1",
+            "game_id": "test_game_1",
             "ply_index": "10",
-            "turn":      turn,
+            "turn": turn,
             "fen_current": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-            "label":     label,
+            "label": label,
         }
 
     def test_evaluate_record_returns_dict(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record())
         self.assertIsInstance(row, dict)
 
     def test_evaluate_record_has_true_label(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record("Q_EXP"))
         self.assertEqual(row["true_label"], "Q_EXP")
 
     def test_evaluate_record_has_all_pred_columns(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record())
         for col in ("hist_pred", "single_pred", "rule_pred", "hybrid_pred"):
@@ -389,6 +401,7 @@ class TestBenchmarkRunner(unittest.TestCase):
 
     def test_evaluate_record_pred_labels_are_valid(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record())
         for col in ("hist_pred", "single_pred", "rule_pred", "hybrid_pred"):
@@ -396,6 +409,7 @@ class TestBenchmarkRunner(unittest.TestCase):
 
     def test_evaluate_record_has_per_class_probs(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record())
         for label in PLAN_LABELS:
@@ -405,20 +419,23 @@ class TestBenchmarkRunner(unittest.TestCase):
 
     def test_evaluate_record_probs_sum_to_one(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record())
-        hist_total = sum(row[f"hist_p_{l.lower()}"] for l in PLAN_LABELS)
+        hist_total = sum(row[f"hist_p_{lbl.lower()}"] for lbl in PLAN_LABELS)
         # hist_pred with no model is uniform (1/6 each), sum ≈ 1.0
         self.assertAlmostEqual(hist_total, 1.0, places=3)
 
     def test_evaluate_record_black_turn(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         row = runner.evaluate_record(self._sample_record(turn="black"))
         self.assertIn(row["hist_pred"], PLAN_LABELS)
 
     def test_run_saves_csv_to_output_dir(self):
         from src.models.evaluate import BenchmarkRunner
+
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             csv_path = _make_results_csv(td_path)
@@ -426,6 +443,7 @@ class TestBenchmarkRunner(unittest.TestCase):
             gt_path = td_path / "test_ground_truth.csv"
             # Read the csv we made and rewrite with "label" column
             import pandas as pd
+
             df = pd.read_csv(csv_path)
             df = df.rename(columns={"true_label": "label"})
             df.to_csv(gt_path, index=False)
@@ -437,8 +455,10 @@ class TestBenchmarkRunner(unittest.TestCase):
             self.assertGreater(out_path.stat().st_size, 0)
 
     def test_run_output_has_correct_columns(self):
-        from src.models.evaluate import BenchmarkRunner
         import pandas as pd
+
+        from src.models.evaluate import BenchmarkRunner
+
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             csv_path = _make_results_csv(td_path)
@@ -451,17 +471,26 @@ class TestBenchmarkRunner(unittest.TestCase):
             runner = BenchmarkRunner(checkpoint_path=None)
             out_path = runner.run(gt_path, out_dir)
             result_df = pd.read_csv(out_path)
-            for col in ("window_id", "game_id", "true_label", "hist_pred",
-                        "single_pred", "rule_pred", "hybrid_pred"):
+            for col in (
+                "window_id",
+                "game_id",
+                "true_label",
+                "hist_pred",
+                "single_pred",
+                "rule_pred",
+                "hybrid_pred",
+            ):
                 self.assertIn(col, result_df.columns, f"Missing column: {col}")
 
     def test_model_unavailable_flag_set_without_checkpoint(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path=None)
         self.assertFalse(runner.model_available)
 
     def test_invalid_checkpoint_path_handled_gracefully(self):
         from src.models.evaluate import BenchmarkRunner
+
         runner = BenchmarkRunner(checkpoint_path="/nonexistent/path/model.pt")
         self.assertFalse(runner.model_available)
 

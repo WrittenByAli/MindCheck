@@ -54,6 +54,7 @@ def load_annotations(path: str | Path) -> pd.DataFrame:
     n_dropped = n_before - len(frame)
     if n_dropped:
         import warnings
+
         warnings.warn(f"{path}: dropped {n_dropped} row(s) with empty primary_label.")
     bad = set(frame["primary_label"]) - VALID_LABELS
     if bad:

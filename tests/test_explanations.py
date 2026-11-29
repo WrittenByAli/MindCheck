@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-import re
 import chess
 import pytest
 
 from src.tracking.explanations import (
     DeterministicExplanationGenerator,
     ExplanationCard,
-    verify_claims,
     _safe_fallback,
+    verify_claims,
 )
 
 PLAN_LABELS = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "NO_PLAN"]
 GEN = DeterministicExplanationGenerator()
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
+
 
 def _starting_board() -> chess.Board:
     return chess.Board()
@@ -41,6 +41,7 @@ def _kingside_attack() -> chess.Board:
 
 
 # ── Subtask 2.3.1: templates render for all plans ─────────────────────────────
+
 
 @pytest.mark.parametrize("plan", PLAN_LABELS)
 def test_all_plans_produce_card(plan):
@@ -84,13 +85,11 @@ def test_confidence_pct_range(plan):
 
 # ── Subtask 2.3.2: grounded factual bullets ───────────────────────────────────
 
+
 def test_rook_file_mentions_file_on_open_position():
-    card = GEN.explain(
-        plan="ROOK_FILE", confidence=0.80, color=chess.WHITE, board=_rook_endgame()
-    )
+    card = GEN.explain(plan="ROOK_FILE", confidence=0.80, color=chess.WHITE, board=_rook_endgame())
     # d-file is open in this position — card should mention it or a file
-    has_file = any("file" in b.lower() or "rook" in b.lower()
-                   for b in card.evidence_bullets)
+    has_file = any("file" in b.lower() or "rook" in b.lower() for b in card.evidence_bullets)
     assert has_file
 
 
@@ -103,9 +102,7 @@ def test_outpost_card_on_outpost_position():
 
 
 def test_k_storm_mentions_king_or_attack():
-    card = GEN.explain(
-        plan="K_STORM", confidence=0.82, color=chess.WHITE, board=_kingside_attack()
-    )
+    card = GEN.explain(plan="K_STORM", confidence=0.82, color=chess.WHITE, board=_kingside_attack())
     full = " ".join(card.evidence_bullets).lower()
     assert any(w in full for w in ("king", "pawn", "file", "attack", "shield"))
 
@@ -121,10 +118,14 @@ def test_history_san_used_in_chain_undermine():
     )
     full = " ".join(card.evidence_bullets).lower()
     # Should mention something chess-related about the undermining plan
-    assert any(w in full for w in ("capture", "lever", "pawn", "chain", "exd4", "c5", "structure", "advance"))
+    assert any(
+        w in full
+        for w in ("capture", "lever", "pawn", "chain", "exd4", "c5", "structure", "advance")
+    )
 
 
 # ── Subtask 2.3.3: claim verifier ─────────────────────────────────────────────
+
 
 def test_verify_claims_accepts_text_with_no_squares():
     board = chess.Board()
@@ -155,8 +156,7 @@ def test_verify_claims_accepts_square_in_history():
 def test_fallback_triggered_on_bad_claim():
     """Injecting a hallucinated square should trigger the fallback."""
     board = chess.Board()
-    # Monkey-patch to inject a bad claim — empty square e5 at start
-    card = GEN.explain(plan="ROOK_FILE", confidence=0.70, color=chess.WHITE, board=board)
+    GEN.explain(plan="ROOK_FILE", confidence=0.70, color=chess.WHITE, board=board)
     # Directly test fallback function
     fb = _safe_fallback("ROOK_FILE", "White", 70)
     assert fb.is_fallback
@@ -173,8 +173,10 @@ def test_fallback_summary_contains_plan_and_confidence():
 
 # ── Onset note ────────────────────────────────────────────────────────────────
 
+
 def test_onset_note_populated_when_plan_state_matches():
     from src.tracking.state_tracker import PlayerPlanState
+
     state = PlayerPlanState(active_plan="OUTPOST", onset_ply=14)
     card = GEN.explain(
         plan="OUTPOST",
@@ -188,6 +190,7 @@ def test_onset_note_populated_when_plan_state_matches():
 
 def test_onset_note_empty_when_plan_does_not_match():
     from src.tracking.state_tracker import PlayerPlanState
+
     state = PlayerPlanState(active_plan="K_STORM", onset_ply=10)
     card = GEN.explain(
         plan="OUTPOST",
@@ -200,6 +203,7 @@ def test_onset_note_empty_when_plan_does_not_match():
 
 
 # ── Both colours ──────────────────────────────────────────────────────────────
+
 
 @pytest.mark.parametrize("color,name", [(chess.WHITE, "White"), (chess.BLACK, "Black")])
 def test_color_name_in_summary(color, name):

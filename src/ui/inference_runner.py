@@ -27,22 +27,24 @@ from typing import Dict, List, Optional, Tuple
 
 import chess
 import chess.pgn
-import numpy as np
 import torch
 
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-import streamlit as st
+import streamlit as st  # noqa: E402
 
-from src.data.tensor_encoder import ChessTensorEncoder
-from src.models.inference import load_deployable, DeployableModel
-from src.rules.fact_extractor import ChessFactExtractor, ExtractedBoardFacts
-from src.rules.rule_engine import SymbolicRuleEngine
-from src.tracking.fusion import HybridFusionEngine, PLAN_LABELS, FusedPrediction
-from src.tracking.state_tracker import TemporalPlanTracker, PlayerPlanState
-from src.tracking.explanations import DeterministicExplanationGenerator, ExplanationCard
+from src.data.tensor_encoder import ChessTensorEncoder  # noqa: E402
+from src.models.inference import DeployableModel, load_deployable  # noqa: E402
+from src.rules.fact_extractor import ChessFactExtractor  # noqa: E402
+from src.rules.rule_engine import SymbolicRuleEngine  # noqa: E402
+from src.tracking.explanations import (  # noqa: E402
+    DeterministicExplanationGenerator,
+    ExplanationCard,
+)
+from src.tracking.fusion import PLAN_LABELS, FusedPrediction, HybridFusionEngine  # noqa: E402
+from src.tracking.state_tracker import PlayerPlanState, TemporalPlanTracker  # noqa: E402
 
 __all__ = [
     "PlyAnalysis",
@@ -67,11 +69,11 @@ class PlyAnalysis:
     color: chess.Color
 
     # Neural output
-    neural_probs: Dict[str, float]      # calibrated probabilities
-    logits: List[float]                 # raw logits from model
+    neural_probs: Dict[str, float]  # calibrated probabilities
+    logits: List[float]  # raw logits from model
 
     # Rule output
-    rule_scores: Dict[str, float]       # normalised symbolic scores
+    rule_scores: Dict[str, float]  # normalised symbolic scores
 
     # Fusion output
     fused: FusedPrediction
@@ -143,7 +145,7 @@ class InferenceEngine:
 
         # ── Neural forward pass ───────────────────────────────────────────
         logits_list: List[float] = []
-        neural_probs: Dict[str, float] = {l: 1.0 / 6 for l in PLAN_LABELS}
+        neural_probs: Dict[str, float] = {lbl: 1.0 / 6 for lbl in PLAN_LABELS}
 
         if self._model is None:
             error = self._model_error or "Model checkpoint not loaded."
@@ -154,6 +156,7 @@ class InferenceEngine:
                     logits_t = self._model(tensor_t)
                 logits_list = logits_t[0].tolist()
                 from src.tracking.fusion import temperature_scale
+
                 neural_probs = temperature_scale(logits_list, temperature=1.2)
             except Exception as exc:
                 error = f"Model inference error: {exc}"
@@ -168,7 +171,8 @@ class InferenceEngine:
             fused = self._fusion.fuse_probs(neural_probs, rule_raw)
         else:
             # Rule-only path — clearly labelled, never presented as neural
-            from src.tracking.fusion import normalize_rule_scores, FusedPrediction, NO_PLAN
+            from src.tracking.fusion import NO_PLAN, FusedPrediction, normalize_rule_scores
+
             rule_norm = normalize_rule_scores(rule_raw)
             top = max(rule_norm, key=rule_norm.get)
             conf = rule_norm[top]
@@ -177,10 +181,12 @@ class InferenceEngine:
                 class_id=PLAN_LABELS.index(top) if conf >= 0.40 else PLAN_LABELS.index(NO_PLAN),
                 confidence=conf if conf >= 0.40 else 0.0,
                 hybrid_scores=rule_norm,
-                neural_probs={l: 1.0 / 6 for l in PLAN_LABELS},
+                neural_probs={lbl: 1.0 / 6 for lbl in PLAN_LABELS},
                 rule_scores=rule_norm,
                 is_abstained=conf < 0.40,
-                abstention_reason="Model unavailable — using rule engine only." if conf < 0.40 else "",
+                abstention_reason=(
+                    "Model unavailable — using rule engine only." if conf < 0.40 else ""
+                ),
                 margin=0.0,
             )
 
@@ -275,19 +281,20 @@ def run_full_game_analysis(
             # Wrap unexpected errors so the game can still be stepped through
             dummy_board = boards[ply_idx]
             from src.tracking.fusion import NO_PLAN
+
             analysis = PlyAnalysis(
                 ply=ply_idx,
                 board=dummy_board,
                 color=not dummy_board.turn,
-                neural_probs={l: 1.0 / 6 for l in PLAN_LABELS},
+                neural_probs={lbl: 1.0 / 6 for lbl in PLAN_LABELS},
                 logits=[],
                 rule_scores={},
                 fused=FusedPrediction(
                     predicted_class=NO_PLAN,
                     class_id=PLAN_LABELS.index(NO_PLAN),
                     confidence=0.0,
-                    hybrid_scores={l: 0.0 for l in PLAN_LABELS},
-                    neural_probs={l: 1.0 / 6 for l in PLAN_LABELS},
+                    hybrid_scores={lbl: 0.0 for lbl in PLAN_LABELS},
+                    neural_probs={lbl: 1.0 / 6 for lbl in PLAN_LABELS},
                     rule_scores={},
                     is_abstained=True,
                     abstention_reason=str(exc),

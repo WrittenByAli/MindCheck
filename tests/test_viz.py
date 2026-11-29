@@ -23,6 +23,7 @@ if str(_ROOT) not in sys.path:
 # Shared fixtures
 # ---------------------------------------------------------------------------
 
+
 def _board_after_moves(sans: List[str]) -> chess.Board:
     b = chess.Board()
     for s in sans:
@@ -49,6 +50,7 @@ def ruy_history() -> List[chess.Move]:
 @pytest.fixture
 def simple_facts(opening_board):
     from src.rules.fact_extractor import ChessFactExtractor
+
     return ChessFactExtractor().extract_facts(opening_board, ply_index=6)
 
 
@@ -56,7 +58,14 @@ def simple_facts(opening_board):
 # Subtask 2.5.1 — board_view.py
 # ===========================================================================
 
-from src.ui.board_view import build_overlay_data, _ARROW_LAST, _ARROW_HIST, _SQ_OUTPOST, _SQ_STORM, _SQ_OPENFILE
+from src.ui.board_view import (  # noqa: E402
+    _ARROW_HIST,
+    _ARROW_LAST,
+    _SQ_OPENFILE,
+    _SQ_OUTPOST,
+    _SQ_STORM,
+    build_overlay_data,
+)
 
 
 class TestBuildOverlayData:
@@ -74,19 +83,23 @@ class TestBuildOverlayData:
         assert len(cyan_arrows) >= 1, "Expected at least one cyan history arrow"
 
     def test_no_history_produces_no_arrows(self, opening_board, simple_facts):
-        arrows, fills = build_overlay_data(
-            opening_board, [], "NO_PLAN", simple_facts, chess.WHITE
-        )
+        arrows, fills = build_overlay_data(opening_board, [], "NO_PLAN", simple_facts, chess.WHITE)
         assert arrows == []
 
     def test_outpost_plan_adds_gold_fills(self, opening_board, ruy_history, simple_facts):
         # Plant a fake outpost on e5
-        simple_facts.white_occupied_outposts.clear() if hasattr(simple_facts.white_occupied_outposts, 'clear') else None
+        (
+            simple_facts.white_occupied_outposts.clear()
+            if hasattr(simple_facts.white_occupied_outposts, "clear")
+            else None
+        )
         # Build facts fresh with a forced outpost
-        from src.rules.fact_extractor import ExtractedBoardFacts, ChessFactExtractor
+        from src.rules.fact_extractor import ChessFactExtractor
+
         facts = ChessFactExtractor().extract_facts(opening_board, ply_index=6)
         # Inject outpost manually via a modified copy
         import dataclasses
+
         modified = dataclasses.replace(facts, white_occupied_outposts=[chess.E5])
         arrows, fills = build_overlay_data(
             opening_board, ruy_history, "OUTPOST", modified, chess.WHITE
@@ -94,7 +107,9 @@ class TestBuildOverlayData:
         assert chess.E5 in fills
         assert fills[chess.E5] == _SQ_OUTPOST
 
-    def test_k_storm_adds_crimson_fills_near_black_king(self, opening_board, ruy_history, simple_facts):
+    def test_k_storm_adds_crimson_fills_near_black_king(
+        self, opening_board, ruy_history, simple_facts
+    ):
         arrows, fills = build_overlay_data(
             opening_board, ruy_history, "K_STORM", simple_facts, chess.WHITE
         )
@@ -102,9 +117,7 @@ class TestBuildOverlayData:
         assert any(c == _SQ_STORM for c in fills.values()), "Expected crimson K_STORM squares"
 
     def test_facts_none_returns_empty_fills(self, opening_board, ruy_history):
-        arrows, fills = build_overlay_data(
-            opening_board, ruy_history, "NO_PLAN", None, chess.WHITE
-        )
+        arrows, fills = build_overlay_data(opening_board, ruy_history, "NO_PLAN", None, chess.WHITE)
         assert fills == {}
 
     def test_arrows_are_chess_svg_arrow_instances(self, opening_board, ruy_history, simple_facts):
@@ -116,6 +129,7 @@ class TestBuildOverlayData:
 
     def test_open_file_adds_purple_fills(self, opening_board, ruy_history, simple_facts):
         import dataclasses
+
         modified = dataclasses.replace(simple_facts, open_files=[3])  # d-file
         arrows, fills = build_overlay_data(
             opening_board, ruy_history, "ROOK_FILE", modified, chess.WHITE
@@ -132,6 +146,7 @@ class TestRenderSvgBoard:
 
     def test_render_does_not_raise(self, opening_board, ruy_history):
         from src.ui.board_view import render_svg_board
+
         with patch("src.ui.board_view.components") as mock_comp:
             mock_comp.html = MagicMock()
             render_svg_board(
@@ -145,6 +160,7 @@ class TestRenderSvgBoard:
 
     def test_render_flipped_does_not_raise(self, opening_board):
         from src.ui.board_view import render_svg_board
+
         with patch("src.ui.board_view.components") as mock_comp:
             mock_comp.html = MagicMock()
             render_svg_board(opening_board, flipped=True, size=350)
@@ -152,9 +168,12 @@ class TestRenderSvgBoard:
 
     def test_svg_contains_svg_tag(self, opening_board):
         from src.ui.board_view import render_svg_board
+
         captured = []
+
         def _capture(html_str, **kwargs):
             captured.append(html_str)
+
         with patch("src.ui.board_view.components") as mock_comp:
             mock_comp.html = _capture
             render_svg_board(opening_board)
@@ -166,8 +185,8 @@ class TestRenderSvgBoard:
 # Subtask 2.5.2 — charts.py
 # ===========================================================================
 
-from src.ui.charts import render_plan_badge, render_probability_bars, PLAN_COLOURS
-from src.tracking.fusion import PLAN_LABELS
+from src.tracking.fusion import PLAN_LABELS  # noqa: E402
+from src.ui.charts import PLAN_COLOURS, render_plan_badge, render_probability_bars  # noqa: E402
 
 
 class TestPlanColours:
@@ -177,6 +196,7 @@ class TestPlanColours:
 
     def test_colours_are_valid_hex(self):
         import re
+
         for label, c in PLAN_COLOURS.items():
             assert re.match(r"^#[0-9a-fA-F]{6}$", c), f"Bad colour for {label}: {c}"
 
@@ -205,7 +225,7 @@ class TestRenderPlanBadge:
 
 class TestRenderProbabilityBars:
     def _make_scores(self) -> Dict[str, float]:
-        base = {l: 1 / len(PLAN_LABELS) for l in PLAN_LABELS}
+        base = {lbl: 1 / len(PLAN_LABELS) for lbl in PLAN_LABELS}
         base["K_STORM"] = 0.5
         # Renormalize
         total = sum(base.values())
@@ -233,19 +253,17 @@ class TestRenderProbabilityBars:
 # Subtask 2.5.3 — timeline.py
 # ===========================================================================
 
-from src.ui.timeline import render_plan_timeline, _build_series, _downsample
+from src.ui.timeline import _build_series, _downsample, render_plan_timeline  # noqa: E402
 
 
 class TestBuildSeries:
     def _make_analyses(self, n: int):
         """Create minimal stub PlyAnalysis objects."""
-        from src.tracking.fusion import FusedPrediction
-        from dataclasses import dataclass
 
         stubs = []
         for i in range(n):
             fp = MagicMock()
-            fp.hybrid_scores = {l: 1 / len(PLAN_LABELS) for l in PLAN_LABELS}
+            fp.hybrid_scores = {lbl: 1 / len(PLAN_LABELS) for lbl in PLAN_LABELS}
             pa = MagicMock()
             pa.fused = fp
             stubs.append(pa)
@@ -285,7 +303,7 @@ class TestRenderPlanTimeline:
         stubs = []
         for _ in range(n):
             fp = MagicMock()
-            fp.hybrid_scores = {l: 1 / len(PLAN_LABELS) for l in PLAN_LABELS}
+            fp.hybrid_scores = {lbl: 1 / len(PLAN_LABELS) for lbl in PLAN_LABELS}
             pa = MagicMock()
             pa.fused = fp
             stubs.append(pa)
@@ -319,7 +337,7 @@ class TestRenderPlanTimeline:
 # Subtask 2.5.4 — evidence_view.py
 # ===========================================================================
 
-from src.ui.evidence_view import render_evidence_accordion, _fmt_squares, _fmt_files
+from src.ui.evidence_view import _fmt_files, _fmt_squares, render_evidence_accordion  # noqa: E402
 
 
 class TestFmtHelpers:

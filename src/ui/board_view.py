@@ -19,7 +19,6 @@ from typing import Dict, List, Optional
 
 import chess
 import chess.svg
-import streamlit as st
 import streamlit.components.v1 as components
 
 from src.rules.fact_extractor import ExtractedBoardFacts
@@ -30,14 +29,15 @@ __all__ = [
 ]
 
 # ── Colour constants (spec §2.5.1) ────────────────────────────────────────────
-_ARROW_LAST   = "#2ecc71"        # solid green — last move
-_ARROW_HIST   = "#3498db88"      # translucent cyan — history
-_SQ_OUTPOST   = "#f1c40f"        # gold — outpost
-_SQ_STORM     = "#e74c3c"        # crimson — king-storm target
-_SQ_OPENFILE  = "#9b59b6"        # purple — open file
+_ARROW_LAST = "#2ecc71"  # solid green — last move
+_ARROW_HIST = "#3498db88"  # translucent cyan — history
+_SQ_OUTPOST = "#f1c40f"  # gold — outpost
+_SQ_STORM = "#e74c3c"  # crimson — king-storm target
+_SQ_OPENFILE = "#9b59b6"  # purple — open file
 
 
 # ── Overlay builder ───────────────────────────────────────────────────────────
+
 
 def build_overlay_data(
     board: chess.Board,
@@ -77,8 +77,7 @@ def build_overlay_data(
 
     # Outpost highlights
     outposts = (
-        facts.white_occupied_outposts if attacker == chess.WHITE
-        else facts.black_occupied_outposts
+        facts.white_occupied_outposts if attacker == chess.WHITE else facts.black_occupied_outposts
     )
     for sq in outposts[:3]:
         fills[sq] = _SQ_OUTPOST
@@ -109,6 +108,7 @@ def build_overlay_data(
 
 # ── Main renderer ─────────────────────────────────────────────────────────────
 
+
 def render_svg_board(
     board: chess.Board,
     last_move: Optional[chess.Move] = None,
@@ -134,7 +134,9 @@ def render_svg_board(
     arrows: List[chess.svg.Arrow] = []
     # Last move arrow
     if last_move:
-        arrows.append(chess.svg.Arrow(last_move.from_square, last_move.to_square, color=_ARROW_LAST))
+        arrows.append(
+            chess.svg.Arrow(last_move.from_square, last_move.to_square, color=_ARROW_LAST)
+        )
     # History arrows (up to 3 prior moves excluding last)
     for mv in history_moves[-4:-1] if last_move else history_moves[-3:]:
         arrows.append(chess.svg.Arrow(mv.from_square, mv.to_square, color=_ARROW_HIST))

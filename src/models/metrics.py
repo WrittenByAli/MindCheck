@@ -22,15 +22,15 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
 import matplotlib
+
 matplotlib.use("Agg")  # headless rendering
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-import seaborn as sns
-from sklearn.metrics import (
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
+import seaborn as sns  # noqa: E402
+from sklearn.metrics import (  # noqa: E402
     accuracy_score,
     classification_report,
     confusion_matrix,
@@ -43,7 +43,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.tracking.fusion import PLAN_LABELS
+from src.tracking.fusion import PLAN_LABELS  # noqa: E402
 
 __all__ = [
     "compute_metrics",
@@ -55,21 +55,22 @@ logger = logging.getLogger(__name__)
 
 # System column names in evaluation_results.csv
 _SYSTEMS: Dict[str, str] = {
-    "history_resnet":   "hist_pred",
-    "single_board":     "single_pred",
-    "rule_baseline":    "rule_pred",
-    "hybrid":           "hybrid_pred",
+    "history_resnet": "hist_pred",
+    "single_board": "single_pred",
+    "rule_baseline": "rule_pred",
+    "hybrid": "hybrid_pred",
 }
 
 _SYSTEM_DISPLAY: Dict[str, str] = {
-    "history_resnet":   "MindCheck History ResNet (8-ply)",
-    "single_board":     "Single-Board ResNet Baseline (1-ply)",
-    "rule_baseline":    "Rule-Only Symbolic Detector",
-    "hybrid":           "Neural-Rule Hybrid (α=0.70)",
+    "history_resnet": "MindCheck History ResNet (8-ply)",
+    "single_board": "Single-Board ResNet Baseline (1-ply)",
+    "rule_baseline": "Rule-Only Symbolic Detector",
+    "hybrid": "Neural-Rule Hybrid (α=0.70)",
 }
 
 
 # ── Metric calculations ───────────────────────────────────────────────────────
+
 
 def compute_metrics(
     y_true: List[str],
@@ -90,13 +91,14 @@ def compute_metrics(
     # Align to canonical label set for reproducibility
     all_labels = labels
 
-    acc      = accuracy_score(y_true, y_pred)
+    acc = accuracy_score(y_true, y_pred)
     macro_f1 = f1_score(y_true, y_pred, labels=all_labels, average="macro", zero_division=0)
-    macro_p  = precision_score(y_true, y_pred, labels=all_labels, average="macro", zero_division=0)
-    macro_r  = recall_score(y_true, y_pred, labels=all_labels, average="macro", zero_division=0)
+    macro_p = precision_score(y_true, y_pred, labels=all_labels, average="macro", zero_division=0)
+    macro_r = recall_score(y_true, y_pred, labels=all_labels, average="macro", zero_division=0)
 
     report = classification_report(
-        y_true, y_pred,
+        y_true,
+        y_pred,
         labels=all_labels,
         output_dict=True,
         zero_division=0,
@@ -107,26 +109,27 @@ def compute_metrics(
         entry = report.get(label, {})
         per_class[label] = {
             "precision": round(float(entry.get("precision", 0.0)), 4),
-            "recall":    round(float(entry.get("recall",    0.0)), 4),
-            "f1":        round(float(entry.get("f1-score",  0.0)), 4),
-            "support":   int(entry.get("support", 0)),
+            "recall": round(float(entry.get("recall", 0.0)), 4),
+            "f1": round(float(entry.get("f1-score", 0.0)), 4),
+            "support": int(entry.get("support", 0)),
         }
 
     return {
-        "accuracy":        round(acc,      4),
-        "macro_f1":        round(macro_f1, 4),
-        "macro_precision": round(macro_p,  4),
-        "macro_recall":    round(macro_r,  4),
-        "per_class":       per_class,
+        "accuracy": round(acc, 4),
+        "macro_f1": round(macro_f1, 4),
+        "macro_precision": round(macro_p, 4),
+        "macro_recall": round(macro_r, 4),
+        "per_class": per_class,
     }
 
 
 # ── Confusion matrix plot ─────────────────────────────────────────────────────
 
+
 def plot_confusion_matrix(
     y_true: List[str],
     y_pred: List[str],
-    title:  str,
+    title: str,
     out_path: Path,
     labels: List[str] = PLAN_LABELS,
 ) -> None:
@@ -144,7 +147,7 @@ def plot_confusion_matrix(
     cm = confusion_matrix(y_true, y_pred, labels=labels)
     cm_norm = cm.astype(float)
     row_sums = cm_norm.sum(axis=1, keepdims=True)
-    row_sums[row_sums == 0] = 1          # avoid div-by-zero for unseen classes
+    row_sums[row_sums == 0] = 1  # avoid div-by-zero for unseen classes
     cm_norm /= row_sums
 
     fig, ax = plt.subplots(figsize=(8, 6))
@@ -153,8 +156,8 @@ def plot_confusion_matrix(
         annot=True,
         fmt=".2f",
         cmap="Blues",
-        xticklabels=[l.replace("_", "\n") for l in labels],
-        yticklabels=[l.replace("_", "\n") for l in labels],
+        xticklabels=[lbl.replace("_", "\n") for lbl in labels],
+        yticklabels=[lbl.replace("_", "\n") for lbl in labels],
         ax=ax,
         linewidths=0.5,
         vmin=0.0,
@@ -171,12 +174,13 @@ def plot_confusion_matrix(
 
 # ── Markdown classification report table ──────────────────────────────────────
 
+
 def _metrics_to_markdown(metrics: Dict, system_name: str) -> str:
     lines = [
         f"### {system_name}",
         "",
-        f"| Metric | Value |",
-        f"|--------|-------|",
+        "| Metric | Value |",
+        "|--------|-------|",
         f"| Accuracy       | {metrics['accuracy']:.4f} |",
         f"| Macro F1       | {metrics['macro_f1']:.4f} |",
         f"| Macro Precision | {metrics['macro_precision']:.4f} |",
@@ -196,9 +200,10 @@ def _metrics_to_markdown(metrics: Dict, system_name: str) -> str:
 
 # ── Main entry point ──────────────────────────────────────────────────────────
 
+
 def generate_all_metrics(
     results_csv: str | Path,
-    output_dir:  str | Path,
+    output_dir: str | Path,
 ) -> Dict:
     """Compute metrics and generate plots for all four systems.
 
@@ -210,12 +215,12 @@ def generate_all_metrics(
         Dict mapping system key → metrics dict.
     """
     results_csv = Path(results_csv)
-    output_dir  = Path(output_dir)
-    plots_dir   = output_dir / "plots"
+    output_dir = Path(output_dir)
+    plots_dir = output_dir / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    df       = pd.read_csv(results_csv)
-    y_true   = df["true_label"].tolist()
+    df = pd.read_csv(results_csv)
+    y_true = df["true_label"].tolist()
     all_metrics: Dict[str, Dict] = {}
 
     for sys_key, pred_col in _SYSTEMS.items():
@@ -223,17 +228,18 @@ def generate_all_metrics(
             logger.warning("Column %s not found in results CSV — skipping.", pred_col)
             continue
 
-        y_pred       = df[pred_col].tolist()
+        y_pred = df[pred_col].tolist()
         display_name = _SYSTEM_DISPLAY[sys_key]
-        m            = compute_metrics(y_true, y_pred)
+        m = compute_metrics(y_true, y_pred)
         all_metrics[sys_key] = m
 
         logger.info("[%s] accuracy=%.4f  macro_f1=%.4f", display_name, m["accuracy"], m["macro_f1"])
 
         plot_confusion_matrix(
-            y_true, y_pred,
-            title    = f"Confusion Matrix — {display_name}",
-            out_path = plots_dir / f"confusion_matrix_{sys_key}.png",
+            y_true,
+            y_pred,
+            title=f"Confusion Matrix — {display_name}",
+            out_path=plots_dir / f"confusion_matrix_{sys_key}.png",
         )
 
     # Save JSON summary
@@ -255,11 +261,12 @@ def generate_all_metrics(
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
+
 def _cli() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     p = argparse.ArgumentParser(description="MindCheck metric generator")
-    p.add_argument("--results",     required=True, help="Path to evaluation_results.csv")
-    p.add_argument("--output_dir",  default="experiments/", help="Output directory")
+    p.add_argument("--results", required=True, help="Path to evaluation_results.csv")
+    p.add_argument("--output_dir", default="experiments/", help="Output directory")
     args = p.parse_args()
     generate_all_metrics(args.results, args.output_dir)
 

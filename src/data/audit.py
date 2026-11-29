@@ -22,13 +22,14 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 PROCESSED_DIR = _ROOT / "data" / "processed"
-OUTPUT_JSON   = PROCESSED_DIR / "dataset_summary.json"
-PLOTS_DIR     = _ROOT / "experiments" / "plots"
+OUTPUT_JSON = PROCESSED_DIR / "dataset_summary.json"
+PLOTS_DIR = _ROOT / "experiments" / "plots"
 
 LABEL_ORDER = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE", "NO_PLAN"]
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _load_meta(path: Path) -> Dict[str, Any]:
     with path.open(encoding="utf-8") as fh:
@@ -66,7 +67,7 @@ def _rating_ply_stats(records_csv: Path, max_rows: int = 50_000) -> Dict[str, An
         import statistics
 
         ratings: list[float] = []
-        plies:   list[int]   = []
+        plies: list[int] = []
         results: Dict[str, int] = {}
         with records_csv.open(newline="", encoding="utf-8") as fh:
             reader = csv.DictReader(fh)
@@ -89,10 +90,10 @@ def _rating_ply_stats(records_csv: Path, max_rows: int = 50_000) -> Dict[str, An
                 if res:
                     results[res] = results.get(res, 0) + 1
         return {
-            "mean_elo":    round(statistics.mean(ratings), 1) if ratings else None,
-            "median_elo":  round(statistics.median(ratings), 1) if ratings else None,
-            "mean_ply":    round(statistics.mean(plies), 1) if plies else None,
-            "median_ply":  round(statistics.median(plies), 1) if plies else None,
+            "mean_elo": round(statistics.mean(ratings), 1) if ratings else None,
+            "median_elo": round(statistics.median(ratings), 1) if ratings else None,
+            "mean_ply": round(statistics.mean(plies), 1) if plies else None,
+            "median_ply": round(statistics.median(plies), 1) if plies else None,
             "result_counts_sample": results,
             "sample_rows": min(i + 1, max_rows),
         }
@@ -101,6 +102,7 @@ def _rating_ply_stats(records_csv: Path, max_rows: int = 50_000) -> Dict[str, An
 
 
 # ── Programmatic API (used by tests) ─────────────────────────────────────────
+
 
 def compute_summary(records: list) -> Dict[str, Any]:
     """Build a summary dict from a list of ``LabeledPositionRecord`` objects.
@@ -117,15 +119,15 @@ def compute_summary(records: list) -> Dict[str, Any]:
     dict with keys: total_games, total_windows, splits, game_overlap,
     mean_white_elo, mean_black_elo, result_breakdown, overall_class_counts.
     """
-    from collections import defaultdict, Counter
+    from collections import Counter, defaultdict
 
-    game_ids:        set  = set()
-    split_games:     Dict[str, set]  = defaultdict(set)
-    split_windows:   Dict[str, int]  = defaultdict(int)
-    split_classes:   Dict[str, Counter] = defaultdict(Counter)
-    white_elos:      list = []
-    black_elos:      list = []
-    results:         Counter = Counter()
+    game_ids: set = set()
+    split_games: Dict[str, set] = defaultdict(set)
+    split_windows: Dict[str, int] = defaultdict(int)
+    split_classes: Dict[str, Counter] = defaultdict(Counter)
+    white_elos: list = []
+    black_elos: list = []
+    results: Counter = Counter()
     overall_classes: Counter = Counter()
 
     for rec in records:
@@ -154,19 +156,19 @@ def compute_summary(records: list) -> Dict[str, Any]:
     splits_out: Dict[str, Any] = {}
     for sp in ("train", "val", "test"):
         splits_out[sp] = {
-            "games":   len(split_games[sp]),
+            "games": len(split_games[sp]),
             "windows": split_windows[sp],
             "class_counts": dict(split_classes[sp]),
         }
 
     return {
-        "total_games":          len(game_ids),
-        "total_windows":        len(records),
-        "splits":               splits_out,
-        "game_overlap":         {"disjoint": disjoint},
-        "mean_white_elo":       round(sum(white_elos) / len(white_elos), 1) if white_elos else None,
-        "mean_black_elo":       round(sum(black_elos) / len(black_elos), 1) if black_elos else None,
-        "result_breakdown":     dict(results),
+        "total_games": len(game_ids),
+        "total_windows": len(records),
+        "splits": splits_out,
+        "game_overlap": {"disjoint": disjoint},
+        "mean_white_elo": round(sum(white_elos) / len(white_elos), 1) if white_elos else None,
+        "mean_black_elo": round(sum(black_elos) / len(black_elos), 1) if black_elos else None,
+        "result_breakdown": dict(results),
         "overall_class_counts": dict(overall_classes),
     }
 
@@ -174,6 +176,7 @@ def compute_summary(records: list) -> Dict[str, Any]:
 def write_summary(records: list, path: "str | Path") -> None:
     """Compute summary from ``records`` and write it as JSON to ``path``."""
     import json
+
     summary = compute_summary(records)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -182,13 +185,13 @@ def write_summary(records: list, path: "str | Path") -> None:
 
 # ── Main audit ────────────────────────────────────────────────────────────────
 
+
 def build_summary() -> Dict[str, Any]:
     summary: Dict[str, Any] = {"splits": {}, "annotation_benchmark": {}}
 
     # Discover all split directories (each has at least one meta*.json)
     split_dirs = sorted(
-        d for d in PROCESSED_DIR.iterdir()
-        if d.is_dir() and any(d.glob("meta*.json"))
+        d for d in PROCESSED_DIR.iterdir() if d.is_dir() and any(d.glob("meta*.json"))
     )
 
     total_train = total_val = total_test = 0
@@ -199,11 +202,11 @@ def build_summary() -> Dict[str, Any]:
 
         for name, meta in metas.items():
             windows = meta.get("windows", 0)
-            games   = meta.get("games_written", meta.get("games_expected", 0))
-            counts  = meta.get("class_counts", {})
+            games = meta.get("games_written", meta.get("games_expected", 0))
+            counts = meta.get("class_counts", {})
             entry[name] = {
                 "windows": windows,
-                "games":   games,
+                "games": games,
                 "class_counts": {k: counts.get(k, 0) for k in LABEL_ORDER},
             }
             if name == "train":
@@ -222,9 +225,9 @@ def build_summary() -> Dict[str, Any]:
 
     summary["totals"] = {
         "train_windows": total_train,
-        "val_windows":   total_val,
-        "test_windows":  total_test,
-        "all_windows":   total_train + total_val + total_test,
+        "val_windows": total_val,
+        "test_windows": total_test,
+        "all_windows": total_train + total_val + total_test,
     }
 
     # Annotation benchmark summary
@@ -234,6 +237,7 @@ def build_summary() -> Dict[str, Any]:
         try:
             import csv
             from collections import Counter
+
             with gt_path.open(newline="", encoding="utf-8") as fh:
                 rows = list(csv.DictReader(fh))
             counts = Counter(r["label"] for r in rows)
@@ -257,9 +261,9 @@ def plot_distributions(summary: Dict[str, Any]) -> None:
     """Generate class distribution bar chart for each split."""
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        import numpy as np
     except ImportError:
         print("matplotlib not available — skipping plots.")
         return
@@ -294,7 +298,9 @@ def plot_distributions(summary: Dict[str, Any]) -> None:
                 bar.get_x() + bar.get_width() / 2,
                 bar.get_height() + total * 0.005,
                 f"{pct:.1f}%",
-                ha="center", va="bottom", fontsize=7.5,
+                ha="center",
+                va="bottom",
+                fontsize=7.5,
             )
 
     fig.suptitle("MindCheck — Class Distribution by Split", fontsize=15, fontweight="bold", y=1.02)

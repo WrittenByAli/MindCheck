@@ -12,25 +12,25 @@ Owner: Muhammad Ali (24I-3158).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List
 
 import streamlit as st
 
 if TYPE_CHECKING:
     from src.ui.inference_runner import PlyAnalysis
 
-from src.ui.charts import PLAN_COLOURS
 from src.tracking.fusion import PLAN_LABELS
+from src.ui.charts import PLAN_COLOURS
 
 __all__ = ["render_plan_timeline"]
 
-_MAX_POINTS = 150   # downsample above this ply count
-_HEIGHT     = 160   # SVG canvas height px
-_WIDTH      = 680   # SVG canvas width px
-_PAD_L      = 32    # left padding (y-axis labels)
-_PAD_R      = 10
-_PAD_T      = 10
-_PAD_B      = 20    # bottom padding (x-axis labels)
+_MAX_POINTS = 150  # downsample above this ply count
+_HEIGHT = 160  # SVG canvas height px
+_WIDTH = 680  # SVG canvas width px
+_PAD_L = 32  # left padding (y-axis labels)
+_PAD_R = 10
+_PAD_T = 10
+_PAD_B = 20  # bottom padding (x-axis labels)
 
 
 def _build_series(
