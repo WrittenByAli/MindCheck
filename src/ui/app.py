@@ -34,6 +34,10 @@ from src.ui.inference_runner import (
     run_full_game_analysis,
     PLAN_LABELS,
 )
+from src.ui.board_view import render_svg_board, build_overlay_data
+from src.ui.charts import render_plan_badge, render_probability_bars
+from src.ui.timeline import render_plan_timeline
+from src.ui.evidence_view import render_evidence_accordion
 
 # ── Page config ───────────────────────────────────────────────────────────────
 
@@ -191,19 +195,59 @@ current_board = boards[min(current_ply, len(boards) - 1)]
 with col_board:
     st.subheader("Board")
 
-    # Highlight last move if available
+    # Build overlay data when analysis is ready
+    _pa_board: PlyAnalysis | None = None
+    if st.session_state["analysis_ready"] and current_ply > 0:
+        _fa = st.session_state["full_analysis"]
+        _idx = current_ply - 1
+        if _idx < len(_fa):
+            _pa_board = _fa[_idx]
+
     lastmove = moves[current_ply - 1] if current_ply > 0 else None
-    svg = chess.svg.board(
-        current_board,
-        lastmove=lastmove,
-        size=420,
-        coordinates=True,
-    )
-    st.image(svg.encode(), use_container_width=False, width=420)
+    history_moves = [moves[i] for i in range(max(0, current_ply - 4), current_ply)]
+
+    # Board flip toggle
+    flipped = st.checkbox("Flip board (Black's perspective)", value=False)
+
+    if _pa_board is not None:
+        from src.rules.fact_extractor import ChessFactExtractor
+        _extractor = ChessFactExtractor()
+        _facts = _extractor.extract_facts(current_board, ply_index=current_ply)
+        _arrows, _fills = build_overlay_data(
+            current_board,
+            history_moves,
+            active_plan=_pa_board.fused.predicted_class,
+            facts=_facts,
+            attacker=_pa_board.color,
+        )
+        render_svg_board(
+            current_board,
+            last_move=lastmove,
+            history_moves=history_moves,
+            highlight_squares=_fills,
+            flipped=flipped,
+            size=420,
+        )
+    else:
+        render_svg_board(
+            current_board,
+            last_move=lastmove,
+            history_moves=history_moves,
+            flipped=flipped,
+            size=420,
+        )
 
     # FEN display (collapsed)
     with st.expander("FEN", expanded=False):
         st.code(current_board.fen(), language=None)
+
+    # Timeline (whole-game plan evolution)
+    if st.session_state["analysis_ready"] and st.session_state["full_analysis"]:
+        st.subheader("Plan Timeline")
+        render_plan_timeline(
+            st.session_state["full_analysis"],
+            current_ply=max(0, current_ply - 1),
+        )
 
 # Analysis
 with col_analysis:
@@ -229,52 +273,42 @@ with col_analysis:
             if pa.error:
                 st.warning(f"Inference error: {pa.error}")
 
-            # ── Prediction badge ──────────────────────────────────────────
-            pred_plan = pa.fused.predicted_class
-            conf_pct  = round(pa.fused.confidence * 100)
+            # ── Prediction badge (rich) ───────────────────────────────────
             side_name = "White" if pa.color == chess.WHITE else "Black"
+            st.caption(f"Side to move: **{side_name}**")
 
-            badge_color = {
-                "K_STORM":         "#e74c3c",
-                "Q_EXP":           "#3498db",
-                "OUTPOST":         "#27ae60",
-                "ROOK_FILE":       "#8e44ad",
-                "CHAIN_UNDERMINE": "#e67e22",
-                "NO_PLAN":         "#7f8c8d",
-            }.get(pred_plan, "#7f8c8d")
+            # Detect hysteresis / transitioning state
+            active_state = pa.white_state if pa.color == chess.WHITE else pa.black_state
+            is_transitioning = (
+                active_state.consecutive_plies_active is not None
+                and active_state.consecutive_plies_active < 2
+                and pa.fused.predicted_class != "NO_PLAN"
+                and not pa.fused.is_abstained
+            )
 
-            st.markdown(
-                f"<div style='background:{badge_color};color:white;padding:0.5em 1em;"
-                f"border-radius:0.4em;display:inline-block;font-size:1.1em;font-weight:bold'>"
-                f"{'⚠️ Abstained → ' if pa.fused.is_abstained else ''}"
-                f"{pred_plan} — {side_name} ({conf_pct}%)</div>",
-                unsafe_allow_html=True,
+            render_plan_badge(
+                pa.fused.predicted_class,
+                is_abstained=pa.fused.is_abstained,
+                is_transitioning=is_transitioning,
             )
             st.markdown("")
 
-            # ── Hybrid score bars ─────────────────────────────────────────
-            st.caption("**Hybrid plan scores**")
-            hybrid = pa.fused.hybrid_scores
-            for plan in PLAN_LABELS:
-                score = hybrid.get(plan, 0.0)
-                st.progress(score, text=f"{plan}: {score:.2%}")
+            # ── Probability bar chart ─────────────────────────────────────
+            render_probability_bars(
+                hybrid_scores=pa.fused.hybrid_scores,
+                predicted_class=pa.fused.predicted_class,
+                is_abstained=pa.fused.is_abstained,
+            )
 
-            # ── Explanation card ──────────────────────────────────────────
-            card = pa.explanation
+            # ── Evidence accordion ────────────────────────────────────────
             st.divider()
-            if card.is_fallback:
-                st.warning("**Explanation:** " + card.summary)
-            else:
-                st.markdown(f"**{card.summary}**")
-
-            if card.onset_note:
-                st.caption(f"🕐 {card.onset_note}")
-
-            for bullet in card.evidence_bullets:
-                st.markdown(f"- {bullet}")
-
-            if not card.verified:
-                st.caption("⚠️ Evidence could not be verified against board — showing generic summary.")
+            from src.rules.fact_extractor import ChessFactExtractor as _FE2
+            _facts2 = _FE2().extract_facts(current_board, ply_index=current_ply)
+            render_evidence_accordion(
+                facts=_facts2,
+                explanation=pa.explanation,
+                attacker=pa.color,
+            )
 
             # ── Temporal state ────────────────────────────────────────────
             st.divider()
