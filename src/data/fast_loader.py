@@ -31,6 +31,11 @@ _READ_CHUNK = 20_000
 Batch = Tuple[torch.Tensor, None, torch.Tensor]
 
 
+def _is_out_of_memory(exc: BaseException) -> bool:
+    text = str(exc).lower()
+    return isinstance(exc, MemoryError) or "not enough memory" in text or "out of memory" in text
+
+
 class BatchLoader:
     """Iterate whole batches of cached ``(N, C, 8, 8)`` windows.
 
@@ -105,7 +110,15 @@ class BatchLoader:
         self.storage = self._choose_storage(storage, max_ram_bytes, vram_headroom_bytes)
         self._data: Optional[torch.Tensor] = None
         if self.storage != "memmap":
-            self._data = self._materialize()
+            try:
+                self._data = self._materialize()
+            except (MemoryError, RuntimeError) as exc:
+                # A size within budget can still fail to allocate on a busy machine.
+                # Reading from disk gives the same batches, only slower.
+                if storage != "auto" or not _is_out_of_memory(exc):
+                    raise
+                print(f"not enough memory for {self.storage} storage; using memmap", flush=True)
+                self.storage = "memmap"
 
     # ------------------------------------------------------------------ setup
     @property

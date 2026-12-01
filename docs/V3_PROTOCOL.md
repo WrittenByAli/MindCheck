@@ -126,6 +126,14 @@ every case.
 - **Data builds** run on a CPU-only PyTorch environment with the same python-chess and NumPy
   versions, to save memory. Training runs on the GPU environment.
 
+## Run log
+
+- **2026-12-01, about 22:56:** `S4_stm_8ply` seed 42 stopped before its first epoch: the machine could
+  not allocate 2.1 GB to hold the validation tensors. S1 to S3 had finished. The loader now reads
+  from disk when an allocation fails. This changes where data is held, not the batches or any
+  training setting; a test checks the batches are identical. The run was restarted from the start;
+  finished runs were kept. No rule or threshold changed.
+
 ## Time limit
 
 If the winner is not selected and evaluated by the end of **3 December 2026**, work stops, v1 is
