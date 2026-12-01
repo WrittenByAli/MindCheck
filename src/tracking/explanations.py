@@ -289,13 +289,10 @@ def _bullets_chain_undermine(
 
     opp_chains = facts.black_pawn_chains if side == chess.WHITE else facts.white_pawn_chains
     if opp_chains:
-        chain = opp_chains[0]
-        base = min(
-            chain,
-            key=lambda s: chess.square_rank(s) if side == chess.WHITE else -chess.square_rank(s),
-        )
+        bases, _apexes = ChessFactExtractor.chain_ends(opp_chains[0])
+        squares = " and ".join(_sq(s) for s in bases)
         bullets.append(
-            f"{opp_name} pawn chain base is on {_sq(base)} — " "a natural target for a pawn lever."
+            f"{opp_name} pawn chain base is on {squares} — " "a natural target for a pawn lever."
         )
 
     # Count lever pushes without embedding the SAN strings directly

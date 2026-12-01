@@ -30,7 +30,7 @@ import time
 from collections import Counter, deque
 from itertools import islice
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple, Union
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 for _p in (_REPO_ROOT, _REPO_ROOT / "scripts"):
@@ -42,7 +42,11 @@ import chess  # noqa: E402
 import numpy as np  # noqa: E402
 
 from src.data.tensor_encoder import BoardPlaneEncoder  # noqa: E402
-from src.data.weak_labeler import default_game_id, filter_and_balance  # noqa: E402
+from src.data.weak_labeler import (  # noqa: E402
+    LABEL_VERSION,
+    default_game_id,
+    filter_and_balance,
+)
 from src.data.window_extractor import extract_windows  # noqa: E402
 
 DEFAULT_EXCLUDE = _REPO_ROOT / "data" / "processed" / "scaled_80k"
@@ -98,6 +102,7 @@ def _process_game(text: str) -> Optional[Dict[str, Any]]:
                 "label_class": r.label_class,
                 "label_id": r.label_id,
                 "weak_confidence": r.weak_confidence,
+                "label_status": r.label_status,
                 "material_balance": r.material_balance,
                 "fen": r.fen,
             }
@@ -146,6 +151,22 @@ def _iter_results(
         if pool is not None:
             pool.terminate()
             pool.join()
+
+
+def _require_every_holdout(exclude_dir: Path, listed: AfterHoldout, out_full: Path) -> None:
+    """Refuse to build from the real 80k data while an earlier holdout is unlisted."""
+    if exclude_dir.resolve() != DEFAULT_EXCLUDE.resolve():
+        return
+    missed = [
+        p
+        for p in unlisted_holdouts(DEFAULT_FULL.parent, listed)
+        if p.resolve() != out_full.resolve()
+    ]
+    if missed:
+        raise ValueError(
+            "a used holdout already exists; pass every one in after_holdout so its games "
+            f"are not reused: {[str(p) for p in missed]}"
+        )
 
 
 def holdout_checks(directory: Path, kind: str, excluded: Set[str], cfg: Dict[str, Any]) -> Dict:
@@ -264,19 +285,49 @@ def _collect(
     return game_rows, stats
 
 
+AfterHoldout = Union[str, Path, Sequence[Union[str, Path]], None]
+
+
+def _as_paths(after_holdout: AfterHoldout) -> List[Path]:
+    if after_holdout is None:
+        return []
+    if isinstance(after_holdout, (str, Path)):
+        return [Path(after_holdout)]
+    return [Path(p) for p in after_holdout]
+
+
 def _skip_and_excluded(
-    exclude_dir: Path, meta80: Dict[str, Any], after_holdout: Optional[str | Path]
+    exclude_dir: Path, meta80: Dict[str, Any], after_holdout: AfterHoldout
 ) -> Tuple[int, Set[str]]:
-    """Raw games to skip and movetext hashes that must not appear in the holdout."""
+    """Raw games to skip and movetext hashes that must not appear in the holdout.
+
+    ``after_holdout`` names every holdout already used (any order). Each must
+    start where the one before it stopped, so no earlier holdout can be left out.
+    """
     skip = int(meta80["games_scanned"])
     excluded = {g["move_hash"] for g in bsd._read_csv(exclude_dir / "games.csv")}
-    if after_holdout is not None:
-        used = json.loads((Path(after_holdout) / "meta.json").read_text(encoding="utf-8"))
-        if int(used["raw_games_skipped"]) != skip:
-            raise ValueError(f"{after_holdout} was not built after {exclude_dir}.")
-        skip += int(used["raw_games_scanned_after_skip"])
-        excluded |= {g["move_hash"] for g in bsd._read_csv(Path(after_holdout) / "games.csv")}
+    used = [
+        (path, json.loads((path / "meta.json").read_text(encoding="utf-8")))
+        for path in _as_paths(after_holdout)
+    ]
+    for path, meta in sorted(used, key=lambda item: int(item[1]["raw_games_skipped"])):
+        if int(meta["raw_games_skipped"]) != skip:
+            raise ValueError(
+                f"{path} was not built after {skip} raw games; list every earlier holdout."
+            )
+        skip += int(meta["raw_games_scanned_after_skip"])
+        excluded |= {g["move_hash"] for g in bsd._read_csv(path / "games.csv")}
     return skip, excluded
+
+
+def unlisted_holdouts(root: Path, listed: AfterHoldout) -> List[Path]:
+    """Finished ``holdout*_full`` directories under ``root`` missing from ``listed``."""
+    known = {p.resolve() for p in _as_paths(listed)}
+    return sorted(
+        meta.parent
+        for meta in Path(root).glob("holdout*_full/meta.json")
+        if meta.parent.resolve() not in known
+    )
 
 
 def build_fresh_holdout(
@@ -288,23 +339,15 @@ def build_fresh_holdout(
     workers: int = bsd.MAX_WORKERS,
     chunk_games: int = 10,
     log: Callable[[str], None] = print,
-    after_holdout: Optional[str | Path] = None,
+    after_holdout: AfterHoldout = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Build both holdout directories; returns ``{kind: meta}``.
 
-    ``after_holdout`` names an already-used holdout directory: its games are
+    ``after_holdout`` names every already-used holdout directory: their games are
     skipped and excluded too, so the new holdout has never been looked at.
     """
     exclude_dir, source = Path(exclude_dir), Path(source)
-    if (
-        after_holdout is None
-        and exclude_dir.resolve() == DEFAULT_EXCLUDE.resolve()
-        and (DEFAULT_FULL / "meta.json").exists()
-        and Path(out_full).resolve() != DEFAULT_FULL.resolve()
-    ):
-        raise ValueError(
-            "a used holdout already exists; pass after_holdout so its games are not reused."
-        )
+    _require_every_holdout(exclude_dir, after_holdout, Path(out_full))
     outs = {"filtered": Path(out_filtered), "full": Path(out_full)}
     for out in outs.values():
         if out.exists():
@@ -353,7 +396,7 @@ def build_fresh_holdout(
             "kind": f"holdout_{kind}",
             "source": str(source),
             "excluded_dataset": str(exclude_dir),
-            "after_holdout": None if after_holdout is None else str(after_holdout),
+            "after_holdout": [str(p) for p in _as_paths(after_holdout)],
             "raw_games_skipped": skip,
             "raw_games_scanned_after_skip": stats["scanned"],
             "games_requested": max_games,
@@ -362,6 +405,7 @@ def build_fresh_holdout(
             "dropped_duplicates_within_holdout": stats["within"],
             "filter": flt if kind == "filtered" else {"start_ply": cfg["start_ply"]},
             "labels": "rule-engine weak labels (look-ahead derived)",
+            "label_version": LABEL_VERSION,
             "windows": writers[kind].n,
             "build_seconds": round(time.time() - start, 1),
             "integrity": integrity,
@@ -392,7 +436,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--source", default=str(bsd.DEFAULT_ARCHIVE))
     ap.add_argument("--max-games", type=int, default=6000)
     ap.add_argument("--workers", type=int, default=bsd.MAX_WORKERS)
-    ap.add_argument("--after-holdout", default=None, help="Used holdout dir to skip past.")
+    ap.add_argument(
+        "--after-holdout", nargs="+", default=None, help="Every used holdout dir (full)."
+    )
     args = ap.parse_args(argv)
     metas = build_fresh_holdout(
         args.exclude_dir,

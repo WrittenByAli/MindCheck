@@ -96,6 +96,7 @@ RECORD_FIELDS = [
     "label_class",
     "label_id",
     "weak_confidence",
+    "label_status",
     "material_balance",
     "split",
     "fen",
@@ -224,6 +225,7 @@ def _process_text(text: str, state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                     "label_class": r.label_class,
                     "label_id": r.label_id,
                     "weak_confidence": r.weak_confidence,
+                    "label_status": r.label_status,
                     "material_balance": r.material_balance,
                     "fen": r.fen,
                 }
@@ -812,11 +814,14 @@ def load_scaled_dataset(
     splits: Sequence[str] = SPLITS,
     balance_select: str = "confidence",
     train_sample_kinds: Optional[Sequence[str]] = None,
+    exclude_train_status: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Load ``{'train','val','test'}`` as encoded-mode ``ChessPlanDataset`` objects.
 
     ``train_sample_kinds`` keeps only train rows with those ``sample_kind`` values
     (caches from ``build_allpos_dataset``), applied before balancing.
+    ``exclude_train_status`` drops train rows with those ``label_status`` values
+    (for example ``("tie",)``), also before balancing. Other splits keep every row.
 
     Class balancing (``balance_classes``) is applied to the TRAIN split only;
     val/test always keep their natural class distribution. ``splits`` limits which
@@ -830,11 +835,16 @@ def load_scaled_dataset(
     for split in splits:
         labels = np.load(root / f"{split}_labels.npy")
         indices = np.arange(len(labels), dtype=np.int64)
-        if split == "train" and (balance_train or train_sample_kinds) and len(labels):
+        select_rows = balance_train or train_sample_kinds or exclude_train_status
+        if split == "train" and select_rows and len(labels):
             rows = _read_csv(root / "train_records.csv")
             row_of = {r["window_id"]: i for i, r in enumerate(rows)}
             if train_sample_kinds:
                 rows = [r for r in rows if r["sample_kind"] in set(train_sample_kinds)]
+            if exclude_train_status:
+                if any(not r.get("label_status") for r in rows):
+                    raise ValueError(f"{root} has no label_status; rebuild it to filter by status.")
+                rows = [r for r in rows if r["label_status"] not in set(exclude_train_status)]
             records = [
                 LabeledPositionRecord(
                     window_id=r["window_id"],

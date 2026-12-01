@@ -70,6 +70,35 @@ VARIANTS: Dict[str, Dict[str, Any]] = {
     "H_allpos_strongreg": dict(
         keep=56, mirror=True, dropout=0.4, weight_decay=3e-3, balance="random"
     ),
+    # v3 (docs/V3_PROTOCOL.md), side-to-move labels. S1 is G's recipe; S2-S4 each
+    # change one thing. S0 is the current-position baseline.
+    "S0_stm_1ply": dict(
+        keep=14, mirror=True, dropout=0.3, weight_decay=1e-3, balance="random", rows=("uniform",)
+    ),
+    "S1_stm_base": dict(
+        keep=56, mirror=True, dropout=0.3, weight_decay=1e-3, balance="random", rows=("uniform",)
+    ),
+    "S2_stm_no_class_weights": dict(
+        keep=56,
+        mirror=True,
+        dropout=0.3,
+        weight_decay=1e-3,
+        balance="random",
+        rows=("uniform",),
+        weights="none",
+    ),
+    "S3_stm_no_ties": dict(
+        keep=56,
+        mirror=True,
+        dropout=0.3,
+        weight_decay=1e-3,
+        balance="random",
+        rows=("uniform",),
+        drop_status=("tie",),
+    ),
+    "S4_stm_8ply": dict(
+        keep=112, mirror=True, dropout=0.3, weight_decay=1e-3, balance="random", rows=("uniform",)
+    ),
 }
 
 
@@ -323,6 +352,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         splits=splits,
         balance_select=VARIANTS[args.variant].get("balance", "confidence"),
         train_sample_kinds=VARIANTS[args.variant].get("rows"),
+        exclude_train_status=VARIANTS[args.variant].get("drop_status"),
     )
     bias = None
     if args.bias_file:
