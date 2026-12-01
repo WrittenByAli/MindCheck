@@ -110,3 +110,6 @@ experiments/logs/
 scratch/
 temp/
 tmp/
+
+# Stockfish engine binary (download separately, see README)
+stockfish/

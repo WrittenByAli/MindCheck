@@ -84,6 +84,7 @@ def render_probability_bars(
     predicted_class: str,
     is_abstained: bool,
     conf_threshold: float = _CONF_THRESHOLD,
+    title: str = "Hybrid prediction scores",
 ) -> None:
     """Render a horizontal bar chart for all 6 plan classes.
 
@@ -96,13 +97,12 @@ def render_probability_bars(
         predicted_class: The class selected by the fusion engine.
         is_abstained:    Whether the abstention gate fired.
         conf_threshold:  Confidence threshold shown as dashed reference line.
+        title:           Caption above the bars (name the model that produced them).
     """
     from src.tracking.fusion import PLAN_LABELS
 
     st.markdown(
-        "<p style='font-size:0.8rem;color:#95a5a6;margin-bottom:2px;'>"
-        "Hybrid prediction scores"
-        "</p>",
+        "<p style='font-size:0.8rem;color:#95a5a6;margin-bottom:2px;'>" f"{title}" "</p>",
         unsafe_allow_html=True,
     )
 

@@ -57,9 +57,9 @@ This document details the interface layout, user interaction flows, visual styli
 - **Game Selection**:
   - Radio button between "Curated Master Game Library" and "Upload Custom PGN".
   - Curated library contains at least 5 famous historic games illustrating each of the 5 plans cleanly:
-    1. *Kingside Pawn Storm*: Fischer vs Larsen (1958)
+    1. *Kingside Pawn Storm*: Anderssen vs Kieseritzky (1851, "Immortal Game"; replaces Fischer vs Larsen, whose verified score was not available)
     2. *Queenside Expansion*: Petrosian vs Spassky (1966)
-    3. *Outpost Occupation*: Kasparov vs Karpov (1985, Game 16)
+    3. *Outpost Occupation*: Karpov vs Kasparov (1985, Game 16; Kasparov had Black)
     4. *Rook-File Buildup*: Alekhine vs Nimzowitsch (1930, San Remo)
     5. *Pawn-Chain Undermining*: French Defense Classic (Botvinnik vs Capablanca)
 - **Model Engine Toggle**: Allows switching between History-Aware ResNet, Single-Board CNN Baseline, and Neural-Rule Hybrid to demonstrate ablations live.

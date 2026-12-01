@@ -169,5 +169,6 @@ def render_plan_timeline(
     </svg>
     """
 
-    st.markdown(svg, unsafe_allow_html=True)
+    # One line: indented lines after a newline would be rendered as a Markdown code block.
+    st.markdown(" ".join(svg.split()), unsafe_allow_html=True)
     st.caption(f"Plan evolution · {n} plies · vertical line = current position")
