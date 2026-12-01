@@ -100,8 +100,10 @@ def _process_game(text: str) -> Optional[Dict[str, Any]]:
         masks.append(mask.astype(np.uint8))
         rows.append(
             {
-                "window_id": f"v4:{base_id}#{r.ply_index}",
-                "game_id": f"v4:{base_id}",
+                # game_id/window_id are finalized by the main process, which alone sees every
+                # worker's results and can tell two different games with the same base_id
+                # apart (default_game_id falls back to White_Black_Date_Round when Site is
+                # missing, which is not always unique).
                 "base_game_id": base_id,
                 "ply_index": r.ply_index,
                 "turn": r.turn,
@@ -118,7 +120,7 @@ def _process_game(text: str) -> Optional[Dict[str, Any]]:
     return {
         "move_hash": move_hash,
         "benchmark_game": False,
-        "game_id": f"v4:{base_id}",
+        "base_id": base_id,
         "n_positions": len(records),
         "dropped_benchmark_inputs": dropped,
         "rows": rows,
@@ -129,6 +131,23 @@ def _process_game(text: str) -> Optional[Dict[str, Any]]:
 
 def _process_chunk(texts: Sequence[str]) -> List[Optional[Dict[str, Any]]]:
     return [_process_game(t) for t in texts]
+
+
+def _finalize_rows(result: Dict[str, Any], base_seen: Counter) -> str:
+    """Assign a game id unique across every worker's results (single aggregator thread
+    only), the same collision rule build_scaled_dataset.py's _Sink.add uses, and write
+    it plus the derived window_id/game_id/split into every row in place. Returns the id.
+    """
+    base = result["base_id"]
+    seen_before = base_seen[base]
+    base_seen[base] += 1
+    unique = f"v4:{base}" if not seen_before else f"v4:{base}~{seen_before + 1}"
+    for row in result["rows"]:
+        row["game_id"] = unique
+        row["base_game_id"] = base
+        row["window_id"] = f"{unique}#{row['ply_index']}"
+        row["split"] = "train"
+    return unique
 
 
 def build(  # noqa: C901 - a resumable streaming pool loop; splitting it would obscure the control flow
@@ -152,6 +171,7 @@ def build(  # noqa: C901 - a resumable streaming pool loop; splitting it would o
     tmp.mkdir(parents=True)
     writer = bad._Writer(tmp, "train")
     written: Dict[str, str] = {}
+    base_seen: Counter = Counter()
     positions = dropped_inputs = dropped_games = empties = 0
     scanned = 0
     start = time.time()
@@ -194,7 +214,8 @@ def build(  # noqa: C901 - a resumable streaming pool loop; splitting it would o
                             continue
                         if result["move_hash"] in written:
                             continue
-                        written[result["move_hash"]] = result["game_id"]
+                        unique = _finalize_rows(result, base_seen)
+                        written[result["move_hash"]] = (unique, result["base_id"])
                         positions += result["n_positions"]
                         dropped_inputs += result["dropped_benchmark_inputs"]
                         writer.add(result["tensors"], result["masks"], result["rows"])
@@ -217,7 +238,8 @@ def build(  # noqa: C901 - a resumable streaming pool loop; splitting it would o
                 for result in results:
                     if result and not result.get("benchmark_game") and not result.get("empty"):
                         if result["move_hash"] not in written:
-                            written[result["move_hash"]] = result["game_id"]
+                            unique = _finalize_rows(result, base_seen)
+                            written[result["move_hash"]] = (unique, result["base_id"])
                             positions += result["n_positions"]
                             writer.add(result["tensors"], result["masks"], result["rows"])
         finally:
@@ -231,11 +253,11 @@ def build(  # noqa: C901 - a resumable streaming pool loop; splitting it would o
     with (tmp / "games.csv").open("w", newline="", encoding="utf-8") as fh:
         table = bsd.csv.DictWriter(fh, fieldnames=bsd.GAME_FIELDS)
         table.writeheader()
-        for h, gid in written.items():
+        for h, (gid, base) in written.items():
             table.writerow(
                 {
                     "game_id": gid,
-                    "base_game_id": gid[len("v4:") :],
+                    "base_game_id": base,
                     "split": "train",
                     "move_hash": h,
                     "n_plies": "",
