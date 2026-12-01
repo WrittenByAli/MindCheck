@@ -100,6 +100,27 @@ VARIANTS: Dict[str, Dict[str, Any]] = {
         keep=112, mirror=True, dropout=0.3, weight_decay=1e-3, balance="random", rows=("uniform",)
     ),
 }
+# The one change each v3 candidate makes to S1, and every possible pair for the
+# single combined run the protocol allows.
+V3_CHANGES: Dict[str, Dict[str, Any]] = {
+    "S2_stm_no_class_weights": {"weights": "none"},
+    "S3_stm_no_ties": {"drop_status": ("tie",)},
+    "S4_stm_8ply": {"keep": 112},
+}
+
+
+def combined_name(first: str, second: str) -> str:
+    a, b = sorted((first, second))
+    return f"S{a[1]}{b[1]}_stm_combined"
+
+
+for _a, _b in (
+    ("S2_stm_no_class_weights", "S3_stm_no_ties"),
+    ("S2_stm_no_class_weights", "S4_stm_8ply"),
+    ("S3_stm_no_ties", "S4_stm_8ply"),
+):
+    VARIANTS[combined_name(_a, _b)] = {**VARIANTS["S1_stm_base"], **V3_CHANGES[_a]}
+    VARIANTS[combined_name(_a, _b)].update(V3_CHANGES[_b])
 
 
 class _PrintingLogger(MetricsLogger):

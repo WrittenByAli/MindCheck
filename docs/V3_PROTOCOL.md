@@ -110,6 +110,22 @@ every case.
 - **Ties:** included in all main results. Results without them may be added and must be labelled.
 - Old-label results stay in a separate, clearly marked section.
 
+## Clarifications (2026-12-01, made before any v3 model was trained or scored)
+
+- **Combined run.** If two or more changes qualify, the combined run is always trained (seed 42).
+- **S0 for the history comparison** is the S0 seed with the highest primary score.
+- **Training metrics** use every row the run trained on, so the class mix is the balanced one. The
+  train-validation gap for gate B still uses the same-class-mix measure.
+- **Which models see holdout 3:** v1 as shipped, v1-refit, v2-refit, and every confirmation seed
+  of S0, S1 and the winner. Screening runs that lose are not scored on it.
+- **App output** is reported for the final seed, both alone with the app's uncertainty fallback and
+  blended with the rules as the app's hybrid option does.
+- **Candidate files.** The final seed is saved as `models/checkpoints/mindcheck_v3_candidate.*`
+  whatever the gates say. `mindcheck_final.*` is not written. Replacing the app model is a separate,
+  manual step.
+- **Data builds** run on a CPU-only PyTorch environment with the same python-chess and NumPy
+  versions, to save memory. Training runs on the GPU environment.
+
 ## Time limit
 
 If the winner is not selected and evaluated by the end of **3 December 2026**, work stops, v1 is
