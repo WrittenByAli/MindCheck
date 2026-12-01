@@ -5,10 +5,11 @@ replacement B = 1,000 times (cluster bootstrap).  Respecting game-level
 clustering prevents artificially narrow CIs that arise from treating correlated
 within-game windows as independent observations.
 
-Output:  ``experiments/bootstrap_confidence_intervals.json``
+Outputs:
+    ``experiments/bootstrap_confidence_intervals.json`` (per system)
+    ``experiments/bootstrap_paired_differences.json`` (system A minus system B)
 
-Formula:
-    Macro-F1 = μ̂  [95% CI: p2.5, p97.5]
+Report as: Macro-F1 = point_estimate  [95% CI: p2.5, p97.5]
 
 CLI usage:
     python -m src.models.bootstrap \\
@@ -27,7 +28,7 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, Iterator
 
 import numpy as np
 import pandas as pd
@@ -41,6 +42,7 @@ from src.tracking.fusion import PLAN_LABELS  # noqa: E402
 
 __all__ = [
     "cluster_bootstrap_f1",
+    "paired_bootstrap_difference",
     "run_bootstrap",
 ]
 
@@ -54,7 +56,29 @@ _SYSTEMS: Dict[str, str] = {
 }
 
 
+# Reported comparisons: (name, system A, system B) -> macro_f1(A) - macro_f1(B).
+_COMPARISONS = [
+    ("history_minus_single_board", "history_resnet", "single_board"),
+    ("history_minus_rule", "history_resnet", "rule_baseline"),
+    ("hybrid_minus_history", "hybrid", "history_resnet"),
+]
+
+
 # ── Core bootstrap algorithm ─────────────────────────────────────────────────
+
+
+def _macro_f1(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    return float(f1_score(y_true, y_pred, labels=PLAN_LABELS, average="macro", zero_division=0))
+
+
+def _game_resamples(game_ids: np.ndarray, n_bootstrap: int, seed: int) -> Iterator[np.ndarray]:
+    """Yield row indices for each resample of whole games, with replacement."""
+    rng = np.random.default_rng(seed)
+    unique_ids = np.unique(game_ids)
+    rows_of = {uid: np.where(game_ids == uid)[0] for uid in unique_ids}
+    for _ in range(n_bootstrap):
+        sampled = rng.choice(unique_ids, size=len(unique_ids), replace=True)
+        yield np.concatenate([rows_of[gid] for gid in sampled])
 
 
 def cluster_bootstrap_f1(
@@ -79,36 +103,52 @@ def cluster_bootstrap_f1(
         Dict with keys ``mean``, ``ci_lower``, ``ci_upper``, ``std``,
         ``n_windows``, ``n_games``.
     """
-    rng = np.random.default_rng(seed)
-    unique_ids = np.unique(game_ids)
-    n_games = len(unique_ids)
-
-    # Build an index: game_id → row indices
-    id_to_idx: Dict[str, np.ndarray] = {}
-    for uid in unique_ids:
-        id_to_idx[uid] = np.where(game_ids == uid)[0]
-
-    boot_f1s: List[float] = []
-    for _ in range(n_bootstrap):
-        sampled_ids = rng.choice(unique_ids, size=n_games, replace=True)
-        # Gather all windows belonging to the sampled games
-        indices = np.concatenate([id_to_idx[gid] for gid in sampled_ids])
-        y_t = y_true[indices]
-        y_p = y_pred[indices]
-        f1 = f1_score(y_t, y_p, labels=PLAN_LABELS, average="macro", zero_division=0)
-        boot_f1s.append(f1)
-
-    boot_arr = np.array(boot_f1s)
+    boot_arr = np.array(
+        [
+            _macro_f1(y_true[idx], y_pred[idx])
+            for idx in _game_resamples(game_ids, n_bootstrap, seed)
+        ]
+    )
     lower = float(np.percentile(boot_arr, alpha / 2 * 100))
     upper = float(np.percentile(boot_arr, (1 - alpha / 2) * 100))
 
     return {
+        "point_estimate": round(_macro_f1(y_true, y_pred), 4),
         "mean": round(float(boot_arr.mean()), 4),
         "ci_lower": round(lower, 4),
         "ci_upper": round(upper, 4),
         "std": round(float(boot_arr.std()), 4),
         "n_windows": int(len(y_true)),
-        "n_games": int(n_games),
+        "n_games": int(len(np.unique(game_ids))),
+    }
+
+
+def paired_bootstrap_difference(
+    game_ids: np.ndarray,
+    y_true: np.ndarray,
+    pred_a: np.ndarray,
+    pred_b: np.ndarray,
+    n_bootstrap: int = 1_000,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> Dict[str, float]:
+    """CI for ``macro_f1(pred_a) - macro_f1(pred_b)`` on the same resampled games.
+
+    Pairing matters: comparing two separate intervals for overlap is not a test
+    of whether one system is better than the other.
+    """
+    diffs = np.array(
+        [
+            _macro_f1(y_true[idx], pred_a[idx]) - _macro_f1(y_true[idx], pred_b[idx])
+            for idx in _game_resamples(game_ids, n_bootstrap, seed)
+        ]
+    )
+    return {
+        "point_difference": round(_macro_f1(y_true, pred_a) - _macro_f1(y_true, pred_b), 4),
+        "ci_lower": round(float(np.percentile(diffs, alpha / 2 * 100)), 4),
+        "ci_upper": round(float(np.percentile(diffs, (1 - alpha / 2) * 100)), 4),
+        "n_windows": int(len(y_true)),
+        "n_games": int(len(np.unique(game_ids))),
     }
 
 
@@ -168,6 +208,22 @@ def run_bootstrap(
     with open(out_path, "w", encoding="utf-8") as fh:
         json.dump(all_cis, fh, indent=2)
     logger.info("Saved bootstrap CIs → %s", out_path)
+
+    differences = {
+        name: paired_bootstrap_difference(
+            game_ids,
+            y_true,
+            df[_SYSTEMS[a]].values,
+            df[_SYSTEMS[b]].values,
+            n_bootstrap=n_bootstrap,
+            seed=seed,
+        )
+        for name, a, b in _COMPARISONS
+        if _SYSTEMS[a] in df.columns and _SYSTEMS[b] in df.columns
+    }
+    diff_path = output_dir / "bootstrap_paired_differences.json"
+    diff_path.write_text(json.dumps(differences, indent=2), encoding="utf-8")
+    logger.info("Saved paired differences → %s", diff_path)
 
     return all_cis
 

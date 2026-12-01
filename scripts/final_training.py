@@ -51,6 +51,10 @@ VARIANTS: Dict[str, Dict[str, Any]] = {
     "E_random_balance_sqrtw": dict(
         keep=56, mirror=True, dropout=0.3, weight_decay=1e-3, balance="random", weights="sqrt"
     ),
+    # Current-position ablation baseline: D with only the newest ply as input.
+    "D_random_balance_1ply": dict(
+        keep=14, mirror=True, dropout=0.3, weight_decay=1e-3, balance="random"
+    ),
     # Round-3 fallback for D, used only if a confirmation seed fails gate G1: one step
     # more regularization (dropout 0.3 -> 0.4), everything else identical.
     "D_random_balance_strongreg": dict(

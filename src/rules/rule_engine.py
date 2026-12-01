@@ -140,6 +140,20 @@ class SymbolicRuleEngine:
             supporting_evidence=evidence[top_name],
         )
 
+    def evaluate_for_side(
+        self, history: List[chess.Board], color: chess.Color
+    ) -> Dict[str, Tuple[float, Evidence]]:
+        """``{plan: (score, evidence)}`` for one colour only."""
+        facts = self._extractor.extract_facts(history[-1])
+        rule_fns = (
+            self._kingside_storm,
+            self._queenside_expansion,
+            self._outpost_occupation,
+            self._rook_file_buildup,
+            self._chain_undermining,
+        )
+        return {name: fn(history, facts, color) for name, fn in zip(_PLAN_ORDER, rule_fns)}
+
     def _no_plan(self, scores: Dict[str, float], reason: str) -> RuleEvaluationResult:
         top_score = max(scores.values()) if scores else 0.0
         return RuleEvaluationResult(

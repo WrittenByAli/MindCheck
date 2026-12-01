@@ -1,0 +1,11 @@
+{
+  "windows_checked": 223,
+  "train_windows_scanned": 1368147,
+  "identical_4ply_input_in_training": [
+    "winwinlooselose_Keanu_Greaves_2025.11.01_-#17"
+  ],
+  "identical_1ply_input_in_training": [
+    "Normal_one_Piksi69_2025.11.01_-#164",
+    "winwinlooselose_Keanu_Greaves_2025.11.01_-#17"
+  ]
+}
