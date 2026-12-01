@@ -25,6 +25,25 @@ EXTRA = _REPO_ROOT / "data" / "processed" / "extra_train_v4"
 OUT = _REPO_ROOT / "data" / "processed" / "allpos_stm_v4"
 
 
+def stream_concat(a_path: Path, b_path: Path, out_path: Path, block: int) -> None:
+    """Write ``concatenate([load(a_path), load(b_path)])`` to ``out_path`` without ever
+    holding either full source or the full result in memory at once."""
+    a = np.load(a_path, mmap_mode="r")
+    b = np.load(b_path, mmap_mode="r")
+    out = np.lib.format.open_memmap(
+        out_path, mode="w+", dtype=a.dtype, shape=(len(a) + len(b),) + a.shape[1:]
+    )
+    for src, offset in ((a, 0), (b, len(a))):
+        for lo in range(0, len(src), block):
+            # Bound explicitly by this source's own length: slicing `out` only clamps
+            # against the COMBINED array's length, so a block >= len(src) would
+            # otherwise let the write spill into the region meant for the other source.
+            hi = min(lo + block, len(src))
+            out[offset + lo : offset + hi] = src[lo:hi]
+    out.flush()
+    del out, a, b
+
+
 def main() -> int:
     if OUT.exists():
         raise FileExistsError(f"{OUT} already exists; refusing to overwrite.")
@@ -47,10 +66,16 @@ def main() -> int:
     if overlap:
         raise AssertionError(f"{len(overlap)} window ids collide between base and extra train.")
 
-    for suffix in ("tensors", "masks", "labels"):
-        a = np.load(BASE / f"train_{suffix}.npy")
-        b = np.load(EXTRA / f"train_{suffix}.npy")
-        np.save(tmp / f"train_{suffix}.npy", np.concatenate([a, b], axis=0))
+    # Streamed via memmap: the tensors array alone is tens of GB, far more than loading
+    # both sources plus the concatenated result into RAM would allow (the bug a real
+    # overnight build hit: an eager np.load + np.concatenate needed ~18 GB and crashed).
+    for suffix, block in (("tensors", 20_000), ("masks", 200_000), ("labels", 1_000_000)):
+        stream_concat(
+            BASE / f"train_{suffix}.npy",
+            EXTRA / f"train_{suffix}.npy",
+            tmp / f"train_{suffix}.npy",
+            block,
+        )
 
     fields = list(base_records[0]) if base_records else list(extra_records[0])
     with (tmp / "train_records.csv").open("w", newline="", encoding="utf-8") as fh:
