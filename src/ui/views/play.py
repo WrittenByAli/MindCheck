@@ -27,7 +27,7 @@ from src.ui.services import (
     pgn_text,
     review_single_move,
 )
-from src.ui.style import PLAN_NAMES, esc, plan_badge
+from src.ui.style import PLAN_NAMES, ambiguous_badge, chip, esc, html_block, label, plan_badge
 from src.ui.views.common import (
     ARROW_BEST,
     render_engine_notice,
@@ -49,7 +49,7 @@ __all__ = [
 OPP_ENGINE = "Stockfish"
 OPP_HUMAN = "Two players (this device)"
 PLAY_DEPTH = 12  # evaluation depth for the live bar and move reviews
-BOARD_SIZE = 470
+BOARD_SIZE = 520
 
 
 # ── State helpers (callbacks; also used by tests) ────────────────────────────
@@ -195,34 +195,55 @@ def _latest_for(analysis: List[PlyAnalysis], color: chess.Color) -> Optional[Ply
     return None
 
 
-def _plan_summary(analysis: List[PlyAnalysis], color: chess.Color, label: str) -> None:
-    """One line: the model's latest plan reading for ``color`` and the tracker state."""
+def _plan_row(analysis: List[PlyAnalysis], color: chess.Color, title: str) -> str:
+    """The model's latest plan reading for ``color`` and the tracker state."""
     pa = _latest_for(analysis, color)
+    head = f"<div class='mc-card-head' style='margin-bottom:.2rem'><span class='mc-muted'>{esc(title)}</span>"
     if pa is None:
-        st.markdown(
-            f"<div class='mc-muted'><b>{esc(label)}</b>: no prediction yet "
-            f"({side_name(color)} has not been to move after a move was played).</div>",
-            unsafe_allow_html=True,
+        return (
+            f"{head}<span class='mc-badge plain'>no prediction yet</span></div>"
+            f"<div class='mc-faint' style='margin-bottom:.7rem'>{side_name(color)} has not been "
+            "to move after a move was played.</div>"
         )
-        return
     if not pa.model_available:
-        st.error(f"{label}: model not available ({pa.error}).")
-        return
+        return (
+            f"{head}<span class='mc-badge plain'>model not available</span></div>"
+            f"<div class='mc-faint' style='margin-bottom:.7rem'>{esc(pa.error)}</div>"
+        )
     latest = analysis[-1]
     state = latest.white_state if color == chess.WHITE else latest.black_state
-    pred = "NO_PLAN" if pa.fused.is_abstained else pa.fused.predicted_class
-    note = f"{pa.fused.confidence:.0%}" if not pa.fused.is_abstained else "abstained"
+    if pa.fused.is_abstained:
+        badge = ambiguous_badge()
+        name = "abstained"
+    else:
+        badge = plan_badge(pa.fused.predicted_class, f"{pa.fused.confidence:.0%}")
+        name = PLAN_NAMES.get(pa.fused.predicted_class, "")
     if state.active_plan != "NO_PLAN":
         since = state.active_since or state.onset_ply
-        tracker = f"tracker: <b>{esc(state.active_plan)}</b> active since ply {since}"
+        tracker = f"tracker: {esc(state.active_plan)} active since ply {since}"
     else:
         tracker = "tracker: no plan active yet"
+    return (
+        f"{head}{badge}</div><div class='mc-faint' style='margin-bottom:.7rem'>"
+        f"{esc(name)} · {tracker} · read at ply {pa.ply}</div>"
+    )
+
+
+def _render_tracker_card(analysis: List[PlyAnalysis], user: Optional[chess.Color]) -> None:
+    """The model's latest plan reading for both sides in one card."""
+    if user is not None:
+        rows = [(user, "Your plan"), (not user, "Stockfish's plan")]
+    else:
+        rows = [(chess.WHITE, "White's plan"), (chess.BLACK, "Black's plan")]
+    model = analysis[-1].model_label if analysis else ""
+    note = f"Model hypothesis · {esc(model)}" if model else "Model hypothesis"
     st.markdown(
-        f"<div class='mc-card'><h4>{esc(label)}</h4>"
-        f"<div class='mc-plan'>{plan_badge(pred, note)}"
-        f"<span class='mc-muted'>{esc(PLAN_NAMES.get(pred, ''))}</span></div>"
-        f"<div class='mc-muted' style='margin-top:.35rem'>{tracker} · read at ply {pa.ply}"
-        f" · model: {esc(pa.model_label)}</div></div>",
+        html_block(
+            "<div class='mc-card'><div class='mc-card-head'>",
+            f"{label('Plan tracker')}<span class='mc-faint'>{note}</span></div>",
+            *(_plan_row(analysis, color, title) for color, title in rows),
+            "</div>",
+        ),
         unsafe_allow_html=True,
     )
 
@@ -236,6 +257,26 @@ def _last_move_review(lg: LoadedGame, who: Optional[chess.Color]) -> Optional[Mo
             ev_a = eval_position(lg.boards[i + 1], PLAY_DEPTH)
             return review_single_move(lg.boards[i], lg.moves[i], ev_b, ev_a)
     return None
+
+
+def _status_html(
+    board: chess.Board, result: Optional[str], engine_turn: bool, vs_engine: bool
+) -> str:
+    """Whose move it is, or the game-over banner."""
+    if result is not None:
+        return html_block(
+            "<div class='mc-banner'><span class='ic' aria-hidden='true'>&#9812;</span><div>",
+            f"<div class='t'>Game over — {esc(result)}.</div>",
+            "<div class='s'>Review this game to see where it turned.</div></div></div>",
+        )
+    if engine_turn:
+        return "<div class='mc-status-row'><span class='mc-chip mc-pulse'>Stockfish is thinking…</span></div>"
+    turn = side_name(board.turn)
+    who = f"Your move ({turn})" if vs_engine else f"{turn} to move"
+    return (
+        f"<div class='mc-status-row'>{chip(who, kind='accent')}"
+        "<span class='mc-faint'>Click a piece, then a square — or drag it.</span></div>"
+    )
 
 
 def render_play(model_key: str) -> None:
@@ -268,16 +309,9 @@ def render_play(model_key: str) -> None:
     ev = eval_position(board, PLAY_DEPTH) if engine.available else None
     analysis = incremental_plan_analysis("play_plan", lg.boards, model_key)
 
-    c_board, c_side = st.columns([5.04, 4.6], gap="small")
+    c_board, c_side = st.columns([5.5, 4.5], gap="medium")
     with c_board:
-        if over:
-            st.success(f"**Game over — {result}.**")
-        elif engine_turn:
-            st.caption("Stockfish is thinking…")
-        else:
-            turn = side_name(board.turn)
-            who = f"Your move ({turn})" if vs_engine else f"{turn} to move"
-            st.caption(f"**{who}** · click a piece, then a square — or drag it.")
+        st.markdown(_status_html(board, result, engine_turn, vs_engine), unsafe_allow_html=True)
         arrows = []
         if st.session_state.get("play_hint") and ev is not None and ev.best_move_uci and not over:
             arrows.append((ev.best_move_uci[:2], ev.best_move_uci[2:4], ARROW_BEST))
@@ -323,7 +357,7 @@ def render_play(model_key: str) -> None:
 
 def _render_setup(engine: ChessEngine) -> None:
     with st.sidebar:
-        st.markdown("#### Game setup")
+        st.markdown(label("Game setup"), unsafe_allow_html=True)
         opp_options = [OPP_ENGINE, OPP_HUMAN] if engine.available else [OPP_HUMAN]
         if st.session_state.get("play_opp") not in opp_options:
             st.session_state["play_opp"] = opp_options[0]
@@ -351,7 +385,7 @@ def _render_controls(lg: LoadedGame, board: chess.Board, over: bool, engine_ok: 
         disabled=not lg.moves,
     )
     b2.button("⇅ Flip", on_click=_flip, width="stretch")
-    b3.button("⚑ Resign", on_click=_resign, width="stretch", disabled=over)
+    b3.button("⚑ Resign", key="play_resign", on_click=_resign, width="stretch", disabled=over)
     b4.toggle("Hint", key="play_hint", disabled=not engine_ok)
     pgn = pgn_text(lg, result=_pgn_result(board))
     d1, d2 = st.columns(2)
@@ -385,19 +419,14 @@ def _render_side(
     title = "Your last move" if vs_engine else "Last move"
     if mr is None:
         st.markdown(
-            f"<div class='mc-card'><h4>{title}</h4><div class='mc-muted'>Make a move: it "
-            "will be graded and explained here, and the model will start reading your "
-            "plan.</div></div>",
+            f"<div class='mc-card'>{label(title)}<div class='mc-empty' style='margin-top:.6rem'>"
+            "Make a move: it will be graded and explained here, and the model will start "
+            "reading your plan.</div></div>",
             unsafe_allow_html=True,
         )
     else:
         render_move_card(mr, engine_ok=engine_ok, title=title)
-    if vs_engine:
-        _plan_summary(analysis, user, "Your plan")
-        _plan_summary(analysis, not user, "Stockfish's plan")
-    else:
-        _plan_summary(analysis, chess.WHITE, "White's plan")
-        _plan_summary(analysis, chess.BLACK, "Black's plan")
+    _render_tracker_card(analysis, user)
     with st.expander("Model details for the side to move"):
         render_plan_panel(analysis[-1] if analysis else None, user_color=user)
     render_rule_checks(lg.boards[-8:], (chess.WHITE, chess.BLACK))

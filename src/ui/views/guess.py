@@ -7,7 +7,7 @@ Owner: Muhammad Ali (24I-3158).
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 import chess
 import streamlit as st
@@ -22,7 +22,17 @@ from src.ui.services import (
     load_game,
     review_single_move,
 )
-from src.ui.style import PLAN_NAMES, class_badge, esc, plan_badge, stat
+from src.ui.style import (
+    PLAN_NAMES,
+    ambiguous_badge,
+    chip,
+    class_badge,
+    esc,
+    html_block,
+    label,
+    plan_badge,
+    stat,
+)
 from src.ui.views.common import (
     ARROW_BEST,
     render_engine_notice,
@@ -30,11 +40,18 @@ from src.ui.views.common import (
     side_name,
 )
 
-__all__ = ["render_guess", "submit_guess", "advance", "first_index", "GOOD_CLASSES"]
+__all__ = [
+    "render_guess",
+    "submit_guess",
+    "advance",
+    "first_index",
+    "current_streak",
+    "GOOD_CLASSES",
+]
 
 GUESS_DEPTH = 12
 GOOD_CLASSES = ("best", "excellent", "good")
-BOARD_SIZE = 470
+BOARD_SIZE = 520
 _ARROW_GUESS = "#4a90e2cc"
 
 
@@ -131,10 +148,23 @@ def _grade(lg: LoadedGame, gs: Dict[str, Any]) -> None:
 
 def _render_settings() -> None:
     with st.sidebar:
-        st.markdown("#### Guess settings")
+        st.markdown(label("Guess settings"), unsafe_allow_html=True)
         st.radio("Guess the moves of", ["White", "Black"], key="guess_side", horizontal=True)
         st.number_input("Start from move", min_value=1, max_value=200, key="guess_start")
         st.toggle("Show the model's plan as a hint", key="guess_hint")
+
+
+def current_streak(log: Sequence[Dict[str, Any]]) -> int:
+    """Consecutive most recent positions where the guess matched the master.
+
+    Revealing without guessing, or a different move, ends the streak.
+    """
+    count = 0
+    for entry in reversed(log):
+        if entry.get("guess") is None or entry["guess"] != entry["actual"]:
+            break
+        count += 1
+    return count
 
 
 def _score_html(gs: Dict[str, Any], engine_ok: bool) -> str:
@@ -151,22 +181,57 @@ def _score_html(gs: Dict[str, Any], engine_ok: bool) -> str:
     )
 
 
+def _progress_html(lg: LoadedGame, gs: Dict[str, Any], side: chess.Color, engine_ok: bool) -> str:
+    """Position counter, streak and score chips."""
+    positions = [i for i in range(lg.total_plies) if lg.boards[i].turn == side]
+    number = positions.index(gs["index"]) + 1 if gs.get("index") in positions else len(positions)
+    chips = [
+        chip(f"Position {number} of {len(positions)}"),
+        chip(f"Streak · {current_streak(gs.get('log', []))}", kind="gold"),
+        chip(f"Matched · {gs['matched']}/{gs['attempts']}", kind="accent"),
+    ]
+    if engine_ok:
+        chips.append(chip(f"Engine-approved · {gs['approved']}/{gs['graded']}"))
+    return (
+        "<div class='mc-status-row' style='justify-content:flex-end'>" + "".join(chips) + "</div>"
+    )
+
+
 def _render_hint(lg: LoadedGame, model_key: str, i: int, side: chess.Color) -> None:
     """The model's plan for the guessing side at this position (a learning hint)."""
     analysis = get_plan_analysis(lg, model_key)
     pa = analysis[i - 1] if 0 < i <= len(analysis) else None
     if pa is not None and pa.model_available:
-        plan = "NO_PLAN" if pa.fused.is_abstained else pa.fused.predicted_class
+        if pa.fused.is_abstained:
+            badge, name = ambiguous_badge(), "the model abstained"
+        else:
+            badge = plan_badge(pa.fused.predicted_class, f"{pa.fused.confidence:.0%}")
+            name = PLAN_NAMES.get(pa.fused.predicted_class, "")
         st.markdown(
-            f"<div class='mc-card'><h4>Hint · model's plan for {side_name(side)}</h4>"
-            f"<div class='mc-plan'>{plan_badge(plan, f'{pa.fused.confidence:.0%}')}"
-            f"<span class='mc-muted'>{esc(PLAN_NAMES.get(plan, ''))}</span></div>"
-            f"<div class='mc-muted' style='margin-top:.3rem'>{esc(pa.model_label)} — "
-            "which move continues this plan?</div></div>",
+            html_block(
+                "<div class='mc-card'><div class='mc-card-head'>",
+                label(f"Hint · model's plan for {side_name(side)}"),
+                f"<span class='mc-faint'>Model hypothesis · {esc(pa.model_label)}</span></div>",
+                f"<div class='mc-plan'>{badge}<span class='mc-muted'>{esc(name)} — which move "
+                "would continue it?</span></div></div>",
+            ),
             unsafe_allow_html=True,
         )
     elif pa is not None:
         st.error(f"Plan hint unavailable: model not loaded ({pa.error}).")
+
+
+def _render_header(lg: LoadedGame, gs: Dict[str, Any], side: chess.Color, engine_ok: bool) -> None:
+    """Whose moves are being guessed, with the progress chips."""
+    h = lg.headers
+    title_col, chips_col = st.columns([1, 1.15], vertical_alignment="center")
+    title_col.markdown(
+        f"<div class='mc-muted'>Guess the moves of <b>{esc(h.get(side_name(side), ''))}</b> "
+        f"({side_name(side)}) · {esc(lg.title())} · {esc(h.get('Event', ''))}</div>",
+        unsafe_allow_html=True,
+    )
+    if gs.get("index") is not None:
+        chips_col.markdown(_progress_html(lg, gs, side, engine_ok), unsafe_allow_html=True)
 
 
 def render_guess(model_key: str, game_area: Optional[Any] = None) -> None:
@@ -180,25 +245,21 @@ def render_guess(model_key: str, game_area: Optional[Any] = None) -> None:
     side = chess.BLACK if st.session_state.get("guess_side") == "Black" else chess.WHITE
     gs = _state(lg, side, int(st.session_state.get("guess_start", 1)))
     engine = get_chess_engine()
-    h = lg.headers
-    st.markdown(
-        f"<div class='mc-muted' style='font-size:.95rem;margin-bottom:.4rem'>Guess the moves "
-        f"of <b>{esc(h.get(side_name(side), side_name(side)))}</b> ({side_name(side)}) · "
-        f"{esc(lg.title())} · {esc(h.get('Event', ''))}</div>",
-        unsafe_allow_html=True,
-    )
+    i = gs.get("index")
+    if i is not None and gs.get("revealed"):
+        _grade(lg, gs)  # before the header, so its engine-approved count is current
+    _render_header(lg, gs, side, engine.available)
     if not engine.available:
         render_engine_notice(
             engine.unavailable_reason,
             "you can still guess and read explanations; engine grades are unavailable.",
         )
 
-    i = gs.get("index")
-    score_html = _score_html(gs, engine.available)
     if i is None:
         st.success("End of the game — well done! Change the side or start move to play again.")
         st.markdown(
-            f"<div class='mc-card'><div class='mc-stats'>{score_html}</div></div>",
+            f"<div class='mc-card'><div class='mc-stats'>{_score_html(gs, engine.available)}"
+            "</div></div>",
             unsafe_allow_html=True,
         )
         return
@@ -206,18 +267,21 @@ def render_guess(model_key: str, game_area: Optional[Any] = None) -> None:
     board = lg.boards[i]
     actual = lg.moves[i]
     revealed = bool(gs.get("revealed"))
-    if revealed:
-        _grade(lg, gs)
     orientation = "black" if side == chess.BLACK else "white"
     # The evaluation would give the answer away, so it is shown only after the reveal.
     ev = eval_position(board, GUESS_DEPTH) if revealed else None
-    c_board, c_side = st.columns([5.04, 4.6], gap="small")
-    with c_board:
-        label = f"{board.fullmove_number}{'.' if board.turn == chess.WHITE else '...'}"
-        st.caption(
-            f"**Move {label}** — {side_name(side)} to play. What would the master play?"
+    _, stage, _ = st.columns([0.6, 2, 0.6])
+    with stage:
+        prompt = (
+            f"Move {board.fullmove_number} — your guess: {side_name(side)} to play"
             if not revealed
-            else f"**Move {label}** — answer revealed."
+            else f"Move {board.fullmove_number} — answer revealed"
+        )
+        hidden = "" if revealed else chip("Eval hidden until reveal")
+        st.markdown(
+            f"<div class='mc-card-head' style='margin:0'><b class='mc-disp'>{prompt}</b>"
+            f"{hidden}</div>",
+            unsafe_allow_html=True,
         )
         arrows = []
         if revealed:
@@ -277,17 +341,13 @@ def render_guess(model_key: str, game_area: Optional[Any] = None) -> None:
             width="stretch",
         )
         if revealed:
-            st.caption(
-                "Arrows: <span style='color:#5ec26a'>■</span> master's move · "
-                "<span style='color:#4a90e2'>■</span> your guess",
+            st.markdown(
+                "<div class='mc-faint' style='margin-bottom:.6rem'>Arrows: "
+                "<span style='color:#81b64c'>■</span> green = master's move · "
+                "<span style='color:#4a90d9'>■</span> blue = your guess</div>",
                 unsafe_allow_html=True,
             )
-    with c_side:
-        st.markdown(
-            f"<div class='mc-card'><h4>Score</h4><div class='mc-stats'>{score_html}</div></div>",
-            unsafe_allow_html=True,
-        )
-        if st.session_state.get("guess_hint"):
+        if st.session_state.get("guess_hint") and not revealed:
             _render_hint(lg, model_key, i, side)
         if revealed:
             _render_verdict(lg, gs, engine.available)
@@ -295,18 +355,23 @@ def render_guess(model_key: str, game_area: Optional[Any] = None) -> None:
 
 def _verdict_line(title: str, board: chess.Board, move: chess.Move, engine_ok: bool) -> str:
     san = board.san(move)
-    if not engine_ok:
-        return f"<div><b>{esc(title)}:</b> {esc(san)}</div>"
-    after = board.copy()
-    after.push(move)
-    mr = review_single_move(
-        board, move, eval_position(board, GUESS_DEPTH), eval_position(after, GUESS_DEPTH)
-    )
-    ev = mr.eval_after.format() if mr.eval_after else "—"
-    return (
-        f"<div style='margin:.2rem 0'><b>{esc(title)}:</b> <span class='mc-eval'>{esc(san)}</span> "
-        f"{class_badge(mr.classification)} <span class='mc-muted'>eval after {esc(ev)}</span></div>"
-    )
+    colour = "var(--mc-blue)" if title == "Your guess" else "var(--mc-accent-ink)"
+    cell = [
+        f"<div>{label(title)}<div class='mc-eval' style='font-size:1.15rem;color:{colour}'>"
+        f"{esc(san)}</div>"
+    ]
+    if engine_ok:
+        after = board.copy()
+        after.push(move)
+        mr = review_single_move(
+            board, move, eval_position(board, GUESS_DEPTH), eval_position(after, GUESS_DEPTH)
+        )
+        ev = mr.eval_after.format() if mr.eval_after else "—"
+        cell.append(
+            f"{class_badge(mr.classification)}" f"<div class='mc-faint'>eval after {esc(ev)}</div>"
+        )
+    cell.append("</div>")
+    return "".join(cell)
 
 
 def _render_verdict(lg: LoadedGame, gs: Dict[str, Any], engine_ok: bool) -> None:
@@ -314,24 +379,27 @@ def _render_verdict(lg: LoadedGame, gs: Dict[str, Any], engine_ok: bool) -> None
     board, actual = lg.boards[i], lg.moves[i]
     guess = chess.Move.from_uci(gs["guess"]) if gs.get("guess") else None
     if guess is None:
-        head = "<b>Revealed.</b> Try the next one!"
+        head = "<span class='mc-badge plain'>Revealed</span> <span class='mc-muted'>Try the next one!</span>"
     elif guess == actual:
-        head = "<b style='color:#5ec26a'>✓ You found the master's move!</b>"
+        head = "<span class='mc-badge mc-q-best'>✓ You found the master's move!</span>"
     else:
-        head = "<b style='color:#f0883e'>✗ Different from the master.</b>"
-    lines = [f"<div class='mc-card'><h4>Result</h4>{head}"]
-    if guess is not None and guess != actual:
-        lines.append(_verdict_line("Your guess", board, guess, engine_ok))
-    lines.append(_verdict_line("Master played", board, actual, engine_ok))
+        head = "<span class='mc-badge mc-q-mistake'>✗ Different from the master.</span>"
+    cells = [_verdict_line("Master played", board, actual, engine_ok)]
+    if guess is not None:
+        cells.append(_verdict_line("Your guess", board, guess, engine_ok))
+    lines = [
+        f"<div class='mc-card'><div style='margin-bottom:.75rem'>{head}</div>",
+        f"<div class='mc-stats' style='gap:2.2rem;align-items:flex-start'>{''.join(cells)}</div>",
+    ]
     if engine_ok:
         ev = eval_position(board, GUESS_DEPTH)
         if ev is not None and ev.best_move_san:
             lines.append(
-                f"<div class='mc-muted'>Engine's choice: <b>{esc(ev.best_move_san)}</b> "
-                f"({esc(ev.format())})</div>"
+                f"<div class='mc-engine' style='margin:.7rem 0 0 0'>Engine's choice: "
+                f"<b>{esc(ev.best_move_san)}</b> ({esc(ev.format())})</div>"
             )
     lines.append("</div>")
-    st.markdown("".join(lines), unsafe_allow_html=True)
+    st.markdown(html_block(*lines), unsafe_allow_html=True)
     ev_b = eval_position(board, GUESS_DEPTH) if engine_ok else None
     ev_a = eval_position(lg.boards[i + 1], GUESS_DEPTH) if engine_ok else None
     render_move_card(

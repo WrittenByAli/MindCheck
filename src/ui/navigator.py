@@ -77,6 +77,7 @@ def render_move_navigator(
     c3.button(
         "⏸ Pause" if playing else "▶ Play",
         key="nav_play",
+        type="primary",
         width="stretch",
         on_click=_toggle_play,
     )

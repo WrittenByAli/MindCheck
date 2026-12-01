@@ -6,7 +6,7 @@ Owner: Muhammad Ali (24I-3158).
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import chess
 import streamlit as st
@@ -20,11 +20,12 @@ from src.ui.game_loader import MoveEntry, render_game_loader
 from src.ui.inference_runner import PlyAnalysis
 from src.ui.navigator import render_move_navigator, set_ply
 from src.ui.services import LoadedGame, get_chess_engine, get_plan_analysis, get_review, load_game
-from src.ui.style import class_symbol, esc
-from src.ui.timeline import render_plan_timeline
+from src.ui.style import class_symbol, esc, label
+from src.ui.timeline import render_plan_segments, render_plan_timeline
 from src.ui.views.common import (
     ARROW_BEST,
     ARROW_PLAYED,
+    fmt_eval,
     render_accuracy_card,
     render_engine_notice,
     render_move_card,
@@ -33,10 +34,12 @@ from src.ui.views.common import (
     render_rule_checks,
 )
 
-__all__ = ["render_review", "move_list_labels"]
+__all__ = ["render_review", "move_list_labels", "move_rows"]
 
-BOARD_SIZE = 470
+BOARD_SIZE = 520
 _EXTRACTOR = ChessFactExtractor()
+
+MoveRow = Tuple[int, Optional[int], Optional[int]]
 
 
 def move_list_labels(lg: LoadedGame, review: Optional[GameReview]) -> List[str]:
@@ -48,6 +51,20 @@ def move_list_labels(lg: LoadedGame, review: Optional[GameReview]) -> List[str]:
             sym = class_symbol(review.moves[i].classification)
         labels.append(f"{san} {sym}".strip())
     return labels
+
+
+def move_rows(lg: LoadedGame) -> List[MoveRow]:
+    """``(move number, White's ply index, Black's ply index)`` per full move."""
+    rows: List[MoveRow] = []
+    for i in range(lg.total_plies):
+        board = lg.boards[i]
+        if board.turn == chess.WHITE:
+            rows.append((board.fullmove_number, i, None))
+        elif rows and rows[-1][0] == board.fullmove_number and rows[-1][2] is None:
+            rows[-1] = (rows[-1][0], rows[-1][1], i)
+        else:  # game starting with Black to move
+            rows.append((board.fullmove_number, None, i))
+    return rows
 
 
 def _load_into_state(lg: LoadedGame) -> None:
@@ -78,31 +95,29 @@ def _run_review(lg: LoadedGame, depth: int) -> GameReview:
 
 
 def _render_move_list(lg: LoadedGame, review: Optional[GameReview], ply: int) -> None:
+    """Two full moves per line; clicking a move jumps to it."""
     labels = move_list_labels(lg, review)
     total = lg.total_plies
-    with st.container(height=330, border=True):
-        i = 0
-        while i < total:
-            board = lg.boards[i]
-            number = board.fullmove_number
-            c0, c1, c2 = st.columns([0.55, 2, 2], vertical_alignment="center")
-            c0.markdown(f"<span class='mc-muted'>{number}.</span>", unsafe_allow_html=True)
-            slots = (c1, c2)
-            if board.turn == chess.BLACK:  # game starting with Black to move
-                c1.markdown("<span class='mc-muted'>…</span>", unsafe_allow_html=True)
-                slots = (c2,)
-            for slot in slots:
-                if i >= total:
-                    break
-                slot.button(
-                    labels[i],
-                    key=f"mv_{i + 1}",
-                    type="primary" if ply == i + 1 else "secondary",
-                    width="stretch",
-                    on_click=set_ply,
-                    args=(i + 1, total),
+    rows = move_rows(lg)
+    with st.container(height=270, border=True, key="mc_movelist"):
+        for start in range(0, len(rows), 2):
+            cols = st.columns([0.4, 1, 1, 0.4, 1, 1], vertical_alignment="center")
+            for pair, (number, white_i, black_i) in enumerate(rows[start : start + 2]):
+                base = pair * 3
+                cols[base].markdown(
+                    f"<span class='mc-faint mc-mono'>{number}.</span>", unsafe_allow_html=True
                 )
-                i += 1
+                for offset, i in ((1, white_i), (2, black_i)):
+                    if i is None:
+                        continue
+                    cols[base + offset].button(
+                        labels[i],
+                        key=f"mv_{i + 1}",
+                        type="primary" if ply == i + 1 else "tertiary",
+                        width="stretch",
+                        on_click=set_ply,
+                        args=(i + 1, total),
+                    )
 
 
 def _plan_highlights(
@@ -113,6 +128,63 @@ def _plan_highlights(
     facts = _EXTRACTOR.extract_facts(board)
     _arrows, fills = build_overlay_data(board, history, pa.fused.predicted_class, facts, pa.color)
     return {sq: (c + "88" if len(c) == 7 else c) for sq, c in fills.items()}
+
+
+def _render_stats(lg: LoadedGame, review: GameReview, ply: int, engine_ok: bool) -> None:
+    """Accuracy cards for both players beside the evaluation graph."""
+    acc_w, acc_b, graph = st.columns([1, 1, 1.9], gap="small")
+    with acc_w:
+        render_accuracy_card(lg.headers.get("White", "?"), chess.WHITE, review.white)
+    with acc_b:
+        render_accuracy_card(lg.headers.get("Black", "?"), chess.BLACK, review.black)
+    with graph:
+        with st.container(border=True, key="mc_graph"):
+            st.markdown(label("Evaluation"), unsafe_allow_html=True)
+            if engine_ok:
+                evals = [(e.cp, e.mate) if e else None for e in review.evals]
+                render_eval_graph(evals, ply, height=110)
+                now = review.evals[ply] if ply < len(review.evals) else None
+                st.markdown(
+                    f"<div class='mc-faint'>Above the line: White ahead · position {ply} of "
+                    f"{lg.total_plies} · {esc(fmt_eval(now))}</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                reason = review.unavailable_reason or "no engine"
+                st.markdown(
+                    "<div class='mc-empty'>Accuracy and evaluation graph unavailable: "
+                    f"{esc(reason)}</div>",
+                    unsafe_allow_html=True,
+                )
+            for note in review.notes:
+                st.caption(note)
+
+
+def _render_timeline(analysis: List[PlyAnalysis], ply: int) -> None:
+    with st.container(border=True, key="mc_timeline"):
+        st.markdown(label("Plan timeline"), unsafe_allow_html=True)
+        if not (analysis and analysis[0].model_available):
+            st.info("Plan timeline unavailable: the selected model is not loaded.")
+            return
+        render_plan_segments(analysis, ply)
+        st.markdown(
+            "<div class='mc-faint'>The plan the temporal tracker held on each side's turns "
+            f"({esc(analysis[0].model_label)}): a model hypothesis, not the player's stated "
+            "intent.</div>",
+            unsafe_allow_html=True,
+        )
+        with st.expander("Plan scores over time"):
+            side = st.radio(
+                "Timeline for",
+                ["White", "Black"],
+                key="review_tl_side",
+                horizontal=True,
+                label_visibility="collapsed",
+            )
+            color = chess.WHITE if side == "White" else chess.BLACK
+            series = [pa for pa in analysis if pa.color == color]
+            done = sum(1 for pa in series if pa.ply <= ply)
+            render_plan_timeline(series, current_ply=max(0, done - 1))
 
 
 def render_review(model_key: str, depth: int, game_area: Optional[Any] = None) -> None:
@@ -150,7 +222,7 @@ def render_review(model_key: str, depth: int, game_area: Optional[Any] = None) -
 
     orientation = "black" if st.session_state.get("review_flip") else "white"
     ev = review.evals[ply] if ply < len(review.evals) else None
-    c_board, c_side = st.columns([5.04, 4.6], gap="small")
+    c_board, c_side = st.columns([5.5, 4.5], gap="medium")
     with c_board:
         arrows = []
         if mr is not None:
@@ -178,59 +250,26 @@ def render_review(model_key: str, depth: int, game_area: Optional[Any] = None) -
         t1.toggle("Flip board", key="review_flip")
         t2.toggle("Highlight plan squares", key="review_plan_squares")
         if mr is not None and engine_ok:
-            st.caption(
-                "Arrows: <span style='color:#4a90e2'>■</span> played move · "
-                "<span style='color:#5ec26a'>■</span> engine's best move",
+            st.markdown(
+                "<div class='mc-faint'>Arrows: <span style='color:#4a90d9'>■</span> blue = "
+                "played move · <span style='color:#81b64c'>■</span> green = engine's best "
+                "move</div>",
                 unsafe_allow_html=True,
             )
     with c_side:
         render_move_card(mr, engine_ok=engine_ok, title="Move explained")
         render_plan_panel(pa)
 
-    st.markdown("")
-    c_moves, c_stats = st.columns([1, 1.25], gap="medium")
-    with c_moves:
-        st.markdown("##### Moves")
+    _render_stats(lg, review, ply, engine_ok)
+    _render_timeline(analysis, ply)
+    with st.container():
+        st.markdown(f"<div class='mc-section'>{label('Move list')}</div>", unsafe_allow_html=True)
         _render_move_list(lg, review if engine_ok else None, ply)
-    with c_stats:
-        a1, a2 = st.columns(2)
-        with a1:
-            render_accuracy_card(lg.headers.get("White", "?"), chess.WHITE, review.white)
-        with a2:
-            render_accuracy_card(lg.headers.get("Black", "?"), chess.BLACK, review.black)
-        if engine_ok:
-            st.markdown("<div class='mc-muted'>Evaluation graph</div>", unsafe_allow_html=True)
-            render_eval_graph(
-                [(e.cp, e.mate) if e else None for e in review.evals], ply, height=110
-            )
-        else:
-            reason = review.unavailable_reason or "no engine"
-            st.caption(f"Accuracy and evaluation graph unavailable: {esc(reason)}")
-        for note in review.notes:
-            st.caption(note)
-
-    tab_tl, tab_rules = st.tabs(["Plan timeline", "Rule checks (both sides)"])
-    with tab_tl:
-        if analysis and analysis[0].model_available:
-            tl_side = st.radio(
-                "Timeline for",
-                ["White", "Black"],
-                key="review_tl_side",
-                horizontal=True,
-                label_visibility="collapsed",
-            )
-            color = chess.WHITE if tl_side == "White" else chess.BLACK
-            series = [pa for pa in analysis if pa.color == color]
-            done = sum(1 for pa in series if pa.ply <= ply)
-            render_plan_timeline(series, current_ply=max(0, done - 1))
-            st.caption(
-                f"Plan scores for {tl_side} at each of their turns ({analysis[0].model_label}); "
-                "x-axis counts their turns, the dashed line is the current position."
-            )
-        else:
-            st.info("Plan timeline unavailable: the selected model is not loaded.")
-    with tab_rules:
-        render_rule_checks(lg.boards[max(0, ply - 7) : ply + 1], (chess.WHITE, chess.BLACK))
+    render_rule_checks(
+        lg.boards[max(0, ply - 7) : ply + 1],
+        (chess.WHITE, chess.BLACK),
+        title="Rule checks (both sides)",
+    )
 
     # Navigator last: its auto-play sleeps and reruns, so everything above is drawn first.
     with nav_area:

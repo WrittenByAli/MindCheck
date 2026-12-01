@@ -200,8 +200,8 @@ def eval_graph_html(
             seg = [(seg[0][0] - 1.5, seg[0][1]), (seg[0][0] + 1.5, seg[0][1])]
         line = " ".join(f"{x:.1f},{y:.1f}" for x, y in seg)
         area = f"{seg[0][0]:.1f},{mid:.1f} {line} {seg[-1][0]:.1f},{mid:.1f}"
-        parts.append(f"<polygon points='{area}' fill='url(#mcfill)'/>")
-        parts.append(f"<polyline points='{line}' fill='none' stroke='#6b6b6b' stroke-width='1.2'/>")
+        parts.append(f"<polygon points='{area}' fill='#81b64c' fill-opacity='.18'/>")
+        parts.append(f"<polyline points='{line}' fill='none' stroke='#6a9c3b' stroke-width='2'/>")
 
     hover: List[str] = []
     step = w / max(n - 1, 1)
@@ -217,29 +217,23 @@ def eval_graph_html(
         cx = x_of(int(current_ply))
         v = points[int(current_ply)]
         marker = (
-            f"<line x1='{cx:.1f}' y1='0' x2='{cx:.1f}' y2='{h}' stroke='#d64f00' "
-            f"stroke-width='1.5'/>"
+            f"<line x1='{cx:.1f}' y1='0' x2='{cx:.1f}' y2='{h}' stroke='#c99a00' "
+            f"stroke-width='1.2' stroke-dasharray='4,3'/>"
         )
         if v is not None:
             marker += (
-                f"<circle cx='{cx:.1f}' cy='{y_of(v):.1f}' r='3.5' fill='#d64f00' "
-                f"stroke='#fff' stroke-width='1'/>"
+                f"<circle cx='{cx:.1f}' cy='{y_of(v):.1f}' r='4' fill='#f1c40f' "
+                f"stroke='#6f5707' stroke-width='1'/>"
             )
 
     return (
-        "<style>.mc-evalgraph{width:100%;max-width:" + str(w) + "px;border-radius:6px;"
-        "background:#3a3936;display:block;cursor:pointer}"
-        ".mc-evalgraph .mc-hit{fill:transparent}"
-        ".mc-evalgraph .mc-hit:hover{fill:rgba(255,255,255,.10)}</style>"
+        "<style>.mc-evalgraph{width:100%;max-width:" + str(w) + "px;display:block;"
+        "cursor:pointer}.mc-evalgraph .mc-hit{fill:transparent}"
+        ".mc-evalgraph .mc-hit:hover{fill:rgba(128,128,128,.18)}</style>"
         f"<svg class='mc-evalgraph' viewBox='0 0 {w} {h}' preserveAspectRatio='none' "
         f"height='{h}' role='img' aria-label='Evaluation graph'>"
-        "<defs><linearGradient id='mcfill' x1='0' y1='0' x2='0' y2='1'>"
-        "<stop offset='0' stop-color='#f4f4f4'/><stop offset='0.5' stop-color='#f4f4f4'/>"
-        "<stop offset='0.5' stop-color='#1d1c1a'/><stop offset='1' stop-color='#1d1c1a'/>"
-        "</linearGradient></defs>"
-        f"<rect x='0' y='0' width='{w}' height='{h}' fill='#8b8987'/>"
         + "".join(parts)
-        + f"<line x1='0' y1='{mid}' x2='{w}' y2='{mid}' stroke='#d64f00' stroke-opacity='.5' "
+        + f"<line x1='0' y1='{mid}' x2='{w}' y2='{mid}' stroke='#808080' stroke-opacity='.6' "
         "stroke-width='1'/>" + marker + "".join(hover) + "</svg>"
     )
 
@@ -247,24 +241,16 @@ def eval_graph_html(
 # ── Streamlit renderers ──────────────────────────────────────────────────────
 
 
-def _render_html(body: str, height: int, *, needs_svg: bool = False) -> None:
-    """Render static HTML. ``st.html`` sanitises away inline SVG, so SVG content
-    goes through ``components.html`` (a sandboxed iframe, still fully offline)."""
+def _render_html(body: str, height: int) -> None:
+    """Render static HTML without SVG (``st.html`` sanitises inline SVG away)."""
     import streamlit as st
 
-    if hasattr(st, "html") and not needs_svg:
+    if hasattr(st, "html"):
         st.html(body)
     else:
         import streamlit.components.v1 as components
 
-        # color-scheme/darkreader-lock stop browser auto-dark from inverting the chart.
-        page = (
-            "<html style='color-scheme:dark'><head><meta name='color-scheme' content='dark'>"
-            "<meta name='darkreader-lock'></head>"
-            "<body style='margin:0;background:transparent;overflow:hidden'>"
-            f"{body}</body></html>"
-        )
-        components.html(page, height=height + 4)
+        components.html(body, height=height + 4)
 
 
 def render_eval_bar(
@@ -281,4 +267,7 @@ def render_eval_graph(
 
     ``evals`` items may be ``None``, ``(cp, mate)`` tuples or ``{"cp", "mate"}`` dicts.
     """
-    _render_html(eval_graph_html(evals, current_ply, height=height), height, needs_svg=True)
+    import streamlit as st
+
+    # st.markdown keeps inline SVG and, unlike an iframe, follows the app theme.
+    st.markdown(eval_graph_html(evals, current_ply, height=height), unsafe_allow_html=True)

@@ -444,7 +444,7 @@ def render_game_loader(area: Optional[object] = None) -> Optional[chess.pgn.Game
 
     area = area if area is not None else st.sidebar
 
-    area.markdown("#### Game")
+    area.markdown("<div class='mc-label'>Game source</div>", unsafe_allow_html=True)
     sources = [SOURCE_SAMPLES, SOURCE_UPLOAD, SOURCE_PASTE]
     played = st.session_state.get(PLAYED_PGN_KEY)
     if played:

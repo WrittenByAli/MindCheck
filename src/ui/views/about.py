@@ -15,7 +15,7 @@ import streamlit as st
 from src.analysis.engine import find_engine_binary
 from src.ui.inference_runner import MODEL_SPECS, available_models
 from src.ui.services import INSTALL_HELP
-from src.ui.style import PLAN_NAMES, esc, plan_badge
+from src.ui.style import PLAN_ICONS, PLAN_NAMES, esc, html_block, label
 
 __all__ = ["render_about", "load_metrics", "PLAN_DESCRIPTIONS"]
 
@@ -44,6 +44,38 @@ PLAN_DESCRIPTIONS: Dict[str, str] = {
     "conflicting evidence with no dominant plan.",
 }
 
+_STEPS = (
+    (
+        "Neural recognition",
+        "The recent positions are encoded as a (112, 8, 8) tensor from the side to move's "
+        "point of view. A residual CNN scores the six plans. The History CNN uses the newest "
+        "4 positions; the 1-ply baseline uses only the current one.",
+    ),
+    (
+        "Symbolic rule scores",
+        "Hand-written rules check the board facts each plan needs. In the hybrid model their "
+        "scores for the same side are blended with the CNN (70% CNN, 30% rules). "
+        "Low-confidence or close results abstain.",
+    ),
+    (
+        "Temporal tracker",
+        "Keeps the plan from flickering: it needs 2 consecutive plies to activate or switch, "
+        "and falls back to NO_PLAN after 3 ambiguous plies.",
+    ),
+)
+
+_LIMITATIONS = (
+    "Trained on rule-engine weak labels from Lichess Elite games; agreement with human "
+    "strategic judgement is not established.",
+    "CHAIN_UNDERMINE is rare in the data and recognised poorly (low F1).",
+    "The model reads the plan of the side to move only; the opponent's plan is read on "
+    "their turn. Plans rarely appear in the first few opening moves.",
+    "Explanations describe verified facts (attacks, pins, files, outposts); they never "
+    "claim to know a player's intent.",
+    "Accuracy uses the Lichess formula on Stockfish evaluations; shallow depths make it "
+    "noisier.",
+)
+
 
 def load_metrics(path: Path) -> Optional[Dict[str, Any]]:
     """Read a metrics JSON file; ``None`` if it is missing or unreadable."""
@@ -57,60 +89,70 @@ def _pct(value: Any) -> str:
     return f"{100 * float(value):.1f}%" if isinstance(value, (int, float)) else "n/a"
 
 
-def render_about() -> None:
-    """Render the About page."""
-    st.markdown(
-        "MindCheck answers a question engines do not: **what is each side trying to do?** "
-        "Stockfish tells you a move is good or bad; MindCheck also names the *strategic "
-        "plan* behind the play — from the last few moves, not just the current position — "
-        "and explains moves with facts checked on the board. Review your own games, see "
-        "where accuracy dropped, and learn the plans masters use by guessing their moves."
+def _section(title: str) -> None:
+    st.markdown(f"<div class='mc-section'>{label(title)}</div>", unsafe_allow_html=True)
+
+
+def _html(*parts: str) -> None:
+    st.markdown(html_block(*parts), unsafe_allow_html=True)
+
+
+def _render_plans() -> None:
+    _section("The six plans")
+    cards = []
+    for plan, text in PLAN_DESCRIPTIONS.items():
+        cards.append(
+            f"<div class='mc-card mc-plan-card mc-p-{plan}'><div class='mc-plan-icon'>"
+            "<svg width='18' height='18' viewBox='0 0 24 24' aria-hidden='true'>"
+            f"{PLAN_ICONS[plan]}</svg></div><div><div class='code'>{plan}</div>"
+            f"<div class='name'>{esc(PLAN_NAMES[plan])}</div>"
+            f"<div class='mc-muted'>{esc(text)}</div></div></div>"
+        )
+    _html("<div class='mc-plan-grid'>", *cards, "</div>")
+
+
+def _render_pipeline() -> None:
+    _section("How the model works")
+    steps = [
+        f"<div class='mc-card'><div class='n'>0{n}</div><div class='h'>{esc(title)}</div>"
+        f"<div class='mc-muted'>{esc(text)}</div></div>"
+        for n, (title, text) in enumerate(_STEPS, start=1)
+    ]
+    _html("<div class='mc-steps'>", *steps, "</div>")
+    _html(
+        "<div class='mc-faint' style='margin-top:.5rem'>Move explanations are fixed templates "
+        "filled only with facts verified on the board.</div>"
     )
 
-    st.markdown("### The six plans")
-    cols = st.columns(2)
-    for n, (plan, text) in enumerate(PLAN_DESCRIPTIONS.items()):
-        with cols[n % 2]:
-            st.markdown(
-                f"<div class='mc-card'><div class='mc-plan'>{plan_badge(plan)}"
-                f"<b>{esc(PLAN_NAMES[plan])}</b></div>"
-                f"<div class='mc-muted' style='margin-top:.35rem'>{esc(text)}</div></div>",
-                unsafe_allow_html=True,
-            )
 
-    st.markdown("### How it works")
-    st.markdown(
-        "1. The last **8 positions** are encoded as a `(112, 8, 8)` tensor (14 piece/side "
-        "planes per position) from the point of view of the **side to move** (the board is "
-        "flipped for Black).\n"
-        "2. A residual CNN predicts one of the six plans. The **History CNN** uses the newest "
-        "4 positions; the **1-ply baseline** sees only the current one.\n"
-        "3. The **hybrid** mode blends the CNN probabilities (70%) with symbolic rule scores "
-        "for the same side (30%). Low-confidence or ambiguous predictions abstain.\n"
-        "4. A **temporal tracker** stabilises the plan: 2 consecutive plies to activate or "
-        "switch, 3 ambiguous plies to fall back to NO_PLAN.\n"
-        "5. Explanations are fixed templates filled only with facts verified on the board."
-    )
-
-    st.markdown("### Model files")
+def _render_files() -> None:
+    _section("Model files")
     avail = available_models()
     rows = []
     for key, spec in MODEL_SPECS.items():
-        rows.append(
-            {
-                "Model": spec.label,
-                "Checkpoint": spec.checkpoint.name,
-                "Status": "loaded on demand" if avail[key] else "MISSING",
-                "What it is": spec.description,
-            }
+        status = (
+            "<span class='mc-faint'>present</span>"
+            if avail[key]
+            else "<span class='missing'>MISSING</span>"
         )
-    st.dataframe(rows, hide_index=True, width="stretch")
+        rows.append(
+            f"<div class='row'><span><span class='mc-mono'>{esc(spec.checkpoint.name)}</span> "
+            f"· {esc(spec.label)}</span>{status}</div>"
+        )
     sf = find_engine_binary()
-    st.caption(f"Stockfish: {'found at ' + sf if sf else 'not installed'}.")
+    engine = f"found at {sf}" if sf else "not installed"
+    _html(
+        "<div class='mc-card'><div class='mc-files'>",
+        *rows,
+        f"<div class='row mc-faint'><span>Stockfish engine: {esc(engine)}</span></div>",
+        "</div></div>",
+    )
     if not sf:
         st.markdown(INSTALL_HELP)
 
-    st.markdown("### Measured performance")
+
+def _render_metrics() -> None:
+    _section("Measured performance")
     st.warning(
         "All numbers below are measured against **rule-engine weak labels**, not against "
         "human annotations, so they show how well the network reproduces the rule engine "
@@ -124,7 +166,8 @@ def render_about() -> None:
     else:
         full = final.get("holdout_full_closest_to_live_use", {})
         filt = final.get("holdout_filtered", {})
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2 = st.columns(2)
+        m3, m4 = st.columns(2)
         m1.metric("Macro-F1, all positions", _pct(full.get("bias_macro_f1")))
         m2.metric("Accuracy, all positions", _pct(full.get("bias_accuracy")))
         m3.metric("Macro-F1, confident windows", _pct(filt.get("bias_macro_f1")))
@@ -138,18 +181,25 @@ def render_about() -> None:
         )
         per_class = full.get("bias_per_class_f1", {})
         if per_class:
-            st.markdown("**Per-plan F1 (all positions)**")
-            st.dataframe(
-                [{"Plan": k, "F1": _pct(v)} for k, v in per_class.items()],
-                hide_index=True,
-                width="stretch",
+            bars = [
+                f"<div class='mc-bar-row mc-p-{plan}'><div class='top'><span>{esc(plan)}</span>"
+                f"<span class='mc-mono'>{_pct(value)}</span></div><div class='mc-track'>"
+                f"<div class='fill' style='width:{100 * float(value):.1f}%'></div></div></div>"
+                for plan, value in per_class.items()
+            ]
+            _html(
+                "<div class='mc-card'>",
+                label("Per-plan F1 (all positions)"),
+                "<div class='mc-bars'>",
+                *bars,
+                "</div></div>",
             )
     if ablation is not None:
         seed = str(ablation.get("chosen_1ply_seed", 999))
         hf = ablation.get("holdout_full", {})
         one = hf.get("1-ply", {}).get(seed)
         four = hf.get("4-ply", {}).get(seed)
-        st.markdown("**Does history help?** (same data, same seeds, macro-F1 on all positions)")
+        _section("Does history help? (same data, same seed, macro-F1 on all positions)")
         a1, a2 = st.columns(2)
         a1.metric("1-ply baseline", _pct(one))
         a2.metric(
@@ -162,15 +212,26 @@ def render_about() -> None:
     elif baseline is None:
         st.caption("No 1-ply baseline metrics found.")
 
-    st.markdown("### Limitations")
-    st.markdown(
-        "- Trained on rule-engine weak labels; agreement with human strategic judgement is "
-        "not established.\n"
-        "- `CHAIN_UNDERMINE` is rare in the data and recognised poorly (low F1).\n"
-        "- The model reads the plan of the **side to move** only; the opponent's plan is "
-        "read on their turn.\n"
-        "- Explanations describe verified facts (attacks, pins, files, outposts); they never "
-        "claim to know a player's intent.\n"
-        "- Accuracy uses the Lichess formula on Stockfish evaluations; shallow depths make "
-        "it noisier."
-    )
+
+def render_about() -> None:
+    """Render the About page."""
+    _, body, _ = st.columns([0.35, 4, 0.35])
+    with body:
+        _html("<div class='mc-title'>How MindCheck reads a position</div>")
+        st.markdown(
+            "MindCheck answers a question engines do not: **what is each side trying to do?** "
+            "Stockfish tells you a move is good or bad; MindCheck also names the *strategic "
+            "plan* behind the play and explains moves with facts checked on the board. Plan "
+            "labels are the model's hypothesis, shown with a confidence — never a claim about "
+            "the player's intent."
+        )
+        _render_plans()
+        _render_pipeline()
+        _render_files()
+        _render_metrics()
+        _section("Limitations")
+        _html(
+            "<div class='mc-card'><ul class='mc-facts' style='margin:0'>",
+            *(f"<li>{esc(item)}</li>" for item in _LIMITATIONS),
+            "</ul></div>",
+        )

@@ -31,9 +31,9 @@
     -webkit-user-select: none; user-select: none; }
   #wrap { padding: 2px; display: flex; align-items: flex-start; gap: 8px; }
   #evalbar { position: relative; flex: none; width: 28px; border-radius: 5px; overflow: hidden;
-    background: #403d39; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); display: none; }
+    background: #15161a; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.55); display: none; }
   #evalbar.on { display: block; }
-  #evalwhite { position: absolute; left: 0; right: 0; background: #f4f4f4;
+  #evalwhite { position: absolute; left: 0; right: 0; background: #eceae5;
     transition: height 0.45s ease-in-out; }
   /* Lichess-style gauge: faint ticks every 1/8 of the height and a clearer neutral tick
      at 0.0 (equal). Grey reads on both the white and the dark part of the bar. */
@@ -315,13 +315,17 @@
     white.style.height = ev.share + "%";
     var whiteAhead = ev.share >= 50;
     label.style[whiteAhead === whiteAtBottom ? "bottom" : "top"] = "4px";
-    label.style.color = whiteAhead ? "#403d39" : "#f4f4f4";
+    label.style.color = whiteAhead ? "#15161a" : "#eceae5";
   }
   function layout() {
     var a = state.args;
     var barSpace = a.evaluation ? 36 : 0;  // bar width 28 + flex gap 8
     var avail = Math.max(160, (window.innerWidth || a.size) - 6 - barSpace);
-    state.px = Math.floor(Math.min(a.size, avail) / 8) * 8;
+    // On short screens keep the move controls in view: leave room for the page header
+    // above the board and the buttons below it (never smaller than 400 px).
+    var tall = a.size;
+    try { tall = Math.max(400, window.parent.innerHeight - 300); } catch (e) { /* cross-origin */ }
+    state.px = Math.floor(Math.min(a.size, avail, tall) / 8) * 8;
     boardEl.style.width = state.px + "px";
     boardEl.style.height = state.px + "px";
     drawEval();
