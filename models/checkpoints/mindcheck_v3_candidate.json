@@ -1,0 +1,57 @@
+{
+  "version": "v3 candidate",
+  "variant": "S3_stm_no_ties",
+  "seed": 42,
+  "keep_channels": 56,
+  "input": "(B,112,8,8) float32; the newest channels are sliced internally",
+  "class_names": [
+    "K_STORM",
+    "Q_EXP",
+    "OUTPOST",
+    "ROOK_FILE",
+    "CHAIN_UNDERMINE",
+    "NO_PLAN"
+  ],
+  "logit_bias": {
+    "K_STORM": -0.7916666666666667,
+    "Q_EXP": -0.04166666666666674,
+    "OUTPOST": 0.45833333333333326,
+    "ROOK_FILE": -0.04166666666666674,
+    "CHAIN_UNDERMINE": -1.5416666666666667,
+    "NO_PLAN": 1.9583333333333333
+  },
+  "labels": "rule-engine weak labels (side_to_move_v2); not human annotation",
+  "gates": {
+    "A": {
+      "passed": true,
+      "mean": 0.6025073902350327,
+      "v1_refit": 0.4219856254932127
+    },
+    "B": {
+      "passed": false,
+      "failed_seeds": [
+        42,
+        123,
+        999
+      ]
+    },
+    "C": {
+      "passed": true,
+      "std": 0.0026428854193322865
+    },
+    "D": {
+      "passed": true,
+      "abs_diff": {
+        "42": 0.000621716602260125,
+        "123": 0.0005877180499981316,
+        "999": 0.002071315114074157
+      }
+    },
+    "E": {
+      "passed": true,
+      "mean_biased": 0.6047008837929221,
+      "v1_refit_biased": 0.42134687021423706
+    }
+  },
+  "protocol": "docs/V3_PROTOCOL.md"
+}
