@@ -134,6 +134,11 @@ every case.
   training setting; a test checks the batches are identical. The run was restarted from the start;
   finished runs were kept. No rule or threshold changed.
 
+- **2026-12-02, about 01:22:** the past-only rule baseline on holdout 3 hung. Its worker processes
+  could not start because virtual memory was nearly exhausted. The stuck stage was stopped and
+  restarted with 3 workers instead of 6. Holdout 3 had not been scored (no result or marker file).
+  No rule or threshold changed.
+
 ## Time limit
 
 If the winner is not selected and evaluated by the end of **3 December 2026**, work stops, v1 is
