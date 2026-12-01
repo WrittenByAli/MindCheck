@@ -53,7 +53,6 @@ MANIFEST
 
 # Jupyter / IPython
 .ipynb_checkpoints/
-*.ipynb
 
 # IDEs & Editors
 .vscode/
