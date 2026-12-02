@@ -142,7 +142,10 @@ above), which this work corrects and retrains rather than redesigns.
 | **3.2** | v3 protocol & retraining (corrected labels) | I | **R / A** | `docs/V3_PROTOCOL.md`, `scripts/run_v3.py` |
 | **3.3** | v4 protocol & retraining (more data + ensemble) | I | **R / A** | `docs/V4_PROTOCOL.md`, `scripts/run_v4.py` |
 
-**Status:** `mindcheck_final` (the deployed app model) is unchanged. Both retrained candidates
-(`mindcheck_v3_candidate.*`, `mindcheck_v4_candidate.*`) failed a preset overfitting-consistency
-gate and were not promoted automatically; whether to adopt either anyway is a pending team
-decision, to be recorded here once made.
+**Status (decided 2026-12-02):** both retrained candidates failed a preset per-seed overfitting
+check (gate B) and were not promoted automatically. The team decided to adopt the v4 three-seed
+ensemble as the app's default model anyway, because it generalises closely to brand-new games
+(gates D and E) and clearly outperforms the previous model on the corrected task. Implemented in
+`src/ui/inference_runner.py` (`DEFAULT_MODEL_KEY = "hybrid_v4"`); `mindcheck_final.pt` itself is
+untouched and kept selectable for comparison, labelled "legacy" in the app. The override is
+disclosed on the app's About page.

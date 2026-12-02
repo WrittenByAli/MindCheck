@@ -165,7 +165,12 @@ streamlit run src/ui/app.py
 | **Guess the move** | Pick a game and a side, guess each move on the board, then see the master's move, the engine's verdict on both, and why the master's move works. A running score tracks matches. |
 | **About** | The six plans, the model files, honest metrics (measured against rule-engine weak labels) and limitations. |
 
-The sidebar selects the plan model: **History CNN (4-ply)**, **1-ply baseline CNN**, or the **Neural-rule hybrid** (default). A model whose checkpoint is missing is listed as unavailable rather than replaced.
+The sidebar selects the plan model. Default: **Neural-rule hybrid v4**, a 3-seed ensemble trained
+on corrected side-to-move labels (see [docs/V4_PROTOCOL.md](docs/V4_PROTOCOL.md)); it was adopted
+despite failing a preset per-seed overfitting check, disclosed on the About page. Also available:
+**History CNN v4** (same ensemble, no rule blending), **1-ply baseline CNN**, and the **legacy v1
+hybrid/History CNN** (kept for comparison; trained on labels that did not reliably track whose
+turn it was). A model whose checkpoint is missing is listed as unavailable rather than replaced.
 
 ### Optional: Stockfish engine
 
