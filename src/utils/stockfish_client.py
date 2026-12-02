@@ -37,6 +37,9 @@ _CANDIDATE_PATHS: List[str] = [
     "stockfish/stockfish.exe",  # bundled alongside the project
     "stockfish/stockfish",
     "stockfish",  # on PATH
+    "/usr/games/stockfish",  # Debian/Ubuntu apt install stockfish
+    "/usr/bin/stockfish",
+    "/opt/homebrew/bin/stockfish",  # macOS Homebrew
 ]
 
 _DEPTH = 12  # search depth
