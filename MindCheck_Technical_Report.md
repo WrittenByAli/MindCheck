@@ -237,6 +237,31 @@ flip every move on noisy positions, which is not useful for a learning tool.
 
 ![MindCheck end-to-end pipeline, training and inference](docs/figures/pipeline_diagram.svg)
 
+### 5.1 Walking through it
+
+The top half is training, which happens once, offline, before the app ever runs. A raw game goes
+into `StreamingPGNParser`, which throws out anything broken (illegal moves, too short, the wrong
+chess variant). From there the parsed game splits into two paths that don't feed each other, which
+is worth being explicit about because an earlier draft of this diagram drew it wrong: `extract_windows()`
+packages up to 8 recent boards per ply for `ChessTensorEncoder` to turn into the `(112, 8, 8)`
+tensor, while `RetrospectiveWeakLabeler` separately replays the same game on its own to decide what
+each position's label should be. The labeler does this by asking `SymbolicRuleEngine` for both
+colours' plan scores at the current ply and the next eight, averaging them, and keeping whichever
+colour was actually to move at that ply. Both paths converge into training: the tensor as input,
+the label as target.
+
+The bottom half is what actually runs when someone uses the app. Board history goes through the
+same encoder, then into the ensemble of three `DeployableModel` instances (Section 9), whose
+averaged output goes through temperature scaling and softmax. Separately, and this is the second
+thing we want to call out explicitly, `SymbolicRuleEngine` runs again here, but on live board history
+with no look-ahead at all, scoring only the side to move, because there's no future to look ahead
+to in a position someone is looking at right now. `HybridFusionEngine` blends the two (70% network,
+30% rule) and abstains to `NO_PLAN` if neither is confident. `TemporalPlanTracker` then smooths the
+result across moves so it doesn't flicker, `DeterministicExplanationGenerator` writes the sentence
+shown under each move from verified facts only, and the Streamlit UI is where all of it is actually
+displayed. The dashed arrow in the middle is just the trained weights from the top half loading into
+the three models in the bottom half; both halves use the same network architecture.
+
 The point of drawing it this way is the two paths into fusion: the rule engine appears twice, once
 feeding the weak labeler during training (with look-ahead) and once feeding live inference (without
 look-ahead, same-ply only). Those are genuinely different computations even though they share the
