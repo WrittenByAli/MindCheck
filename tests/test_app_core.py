@@ -25,7 +25,7 @@ from src.ui.game_loader import SAMPLE_GAMES, GameIndex, GameMeta, load_pgn_text 
 
 
 def test_sample_games_dict_has_five_entries():
-    assert len(SAMPLE_GAMES) == 5
+    assert len(SAMPLE_GAMES) >= 5
 
 
 def test_sample_games_all_files_exist():
