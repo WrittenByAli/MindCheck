@@ -154,6 +154,26 @@ class SymbolicRuleEngine:
         )
         return {name: fn(history, facts, color) for name, fn in zip(_PLAN_ORDER, rule_fns)}
 
+    def scores_by_color(self, history: List[chess.Board]) -> Dict[chess.Color, Dict[str, float]]:
+        """``{colour: {plan: score}}`` for both colours, from one fact extraction."""
+        if not history:
+            raise ValueError("history must contain at least one board.")
+        facts = self._extractor.extract_facts(history[-1])
+        rule_fns = (
+            self._kingside_storm,
+            self._queenside_expansion,
+            self._outpost_occupation,
+            self._rook_file_buildup,
+            self._chain_undermining,
+        )
+        return {
+            color: {
+                name: round(fn(history, facts, color)[0], 4)
+                for name, fn in zip(_PLAN_ORDER, rule_fns)
+            }
+            for color in (chess.WHITE, chess.BLACK)
+        }
+
     def _no_plan(self, scores: Dict[str, float], reason: str) -> RuleEvaluationResult:
         top_score = max(scores.values()) if scores else 0.0
         return RuleEvaluationResult(
@@ -415,16 +435,20 @@ class SymbolicRuleEngine:
 
         best = 0.0
         evidence: Evidence = []
+        pushed = friendly_pawns & recent_push_mask
+
+        def first_levered(squares: List[chess.Square]):
+            return next((s for s in squares if pushed & chess.BB_PAWN_ATTACKS[opponent][s]), None)
+
         for chain in opp_chains:
-            base, apex = chain[0], chain[-1]
-            base_attackers = friendly_pawns & chess.BB_PAWN_ATTACKS[opponent][base]
-            apex_attackers = friendly_pawns & chess.BB_PAWN_ATTACKS[opponent][apex]
-            if base_attackers & recent_push_mask and best < 1.0:
+            bases, apexes = self._extractor.chain_ends(chain)
+            base, apex = first_levered(bases), first_levered(apexes)
+            if base is not None and best < 1.0:
                 best = 1.0
                 evidence = [
                     f"{_color_name(color)} lever attacks the chain base on {chess.square_name(base)}"
                 ]
-            elif apex_attackers & recent_push_mask and best < 0.8:
+            elif apex is not None and best < 0.8:
                 best = 0.8
                 evidence = [
                     f"{_color_name(color)} lever attacks the chain apex on {chess.square_name(apex)}"

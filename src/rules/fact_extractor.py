@@ -20,7 +20,7 @@ Owner: Shahzad Ahmad (24I-3090).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 import chess
 
@@ -186,10 +186,24 @@ class ChessFactExtractor:
                         seen.add(neighbour)
                         stack.append(neighbour)
             if len(component) >= 2:
-                # Order so the base (rearmost pawn) is at index 0.
-                component.sort(key=chess.square_rank, reverse=(color == chess.BLACK))
+                # Rearmost pawns first. The file tie-break only fixes the order;
+                # use chain_ends() because several pawns can share the base or apex.
+                direction = 1 if color == chess.WHITE else -1
+                component.sort(
+                    key=lambda s: (direction * chess.square_rank(s), chess.square_file(s))
+                )
                 chains.append(component)
         return chains
+
+    @staticmethod
+    def chain_ends(chain: List[chess.Square]) -> Tuple[List[chess.Square], List[chess.Square]]:
+        """``(bases, apexes)``: every pawn on a chain's rearmost and front-most ranks."""
+        base_rank = chess.square_rank(chain[0])
+        apex_rank = chess.square_rank(chain[-1])
+        return (
+            [s for s in chain if chess.square_rank(s) == base_rank],
+            [s for s in chain if chess.square_rank(s) == apex_rank],
+        )
 
     # ------------------------------------------------------------------ #
     # Outposts                                                           #

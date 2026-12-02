@@ -23,7 +23,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import chess
 import chess.pgn
@@ -36,7 +36,12 @@ if str(_ROOT) not in sys.path:
 import streamlit as st  # noqa: E402
 
 from src.data.tensor_encoder import ChessTensorEncoder  # noqa: E402
-from src.models.inference import DeployableModel, load_deployable  # noqa: E402
+from src.models.inference import (  # noqa: E402
+    DeployableModel,
+    EnsembleDeployableModel,
+    load_deployable,
+    load_ensemble,
+)
 from src.rules.fact_extractor import ChessFactExtractor  # noqa: E402
 from src.rules.rule_engine import SymbolicRuleEngine  # noqa: E402
 from src.tracking.explanations import (  # noqa: E402
@@ -64,29 +69,64 @@ _CHECKPOINT_PATH = _CHECKPOINT_DIR / "mindcheck_final.pt"
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """One selectable model configuration shown in the UI."""
+    """One selectable model configuration shown in the UI.
+
+    ``checkpoint`` is the first (and usually only) file. ``extra_checkpoints`` lists
+    any further files that, together with ``checkpoint``, form an averaged ensemble
+    (see :data:`src.models.inference.EnsembleDeployableModel`); leave it empty for a
+    single-file model.
+    """
 
     key: str
     label: str
     checkpoint: Path
     fuse_rules: bool  # blend symbolic rule scores into the neural probabilities
     description: str
+    extra_checkpoints: Tuple[Path, ...] = ()
 
+    @property
+    def all_checkpoints(self) -> Tuple[Path, ...]:
+        return (self.checkpoint, *self.extra_checkpoints)
+
+
+_V4_SEEDS = (42, 123, 999)
+_V4_CHECKPOINTS = tuple(_CHECKPOINT_DIR / f"mindcheck_v4_ensemble_s{seed}.pt" for seed in _V4_SEEDS)
 
 MODEL_SPECS: Dict[str, ModelSpec] = {
+    "hybrid_v4": ModelSpec(
+        key="hybrid_v4",
+        label="Neural-rule hybrid v4 (3-seed ensemble, corrected labels)",
+        checkpoint=_V4_CHECKPOINTS[0],
+        extra_checkpoints=_V4_CHECKPOINTS[1:],
+        fuse_rules=True,
+        description=(
+            "Three History CNNs trained on corrected side-to-move labels and ~54% more "
+            "games (seeds 42/123/999), averaged, then blended 70/30 with the rule scores "
+            "for the side to move. See docs/V4_PROTOCOL.md."
+        ),
+    ),
+    "history_v4": ModelSpec(
+        key="history_v4",
+        label="History CNN v4 (3-seed ensemble, corrected labels)",
+        checkpoint=_V4_CHECKPOINTS[0],
+        extra_checkpoints=_V4_CHECKPOINTS[1:],
+        fuse_rules=False,
+        description="Pure neural output of the same 3-seed ensemble, no rule blending.",
+    ),
     "hybrid": ModelSpec(
         key="hybrid",
-        label="Neural-rule hybrid (4-ply CNN + rules)",
+        label="Neural-rule hybrid v1 (legacy, either-colour labels)",
         checkpoint=_CHECKPOINT_PATH,
         fuse_rules=True,
         description=(
             "History CNN probabilities (70%) blended with the symbolic rule scores for "
-            "the side to move (30%)."
+            "the side to move (30%). Kept for comparison; trained on labels that did not "
+            "reliably track whose turn it was — see docs/PHASE1_GENERALIZATION_AUDIT.md."
         ),
     ),
     "history": ModelSpec(
         key="history",
-        label="History CNN (4-ply)",
+        label="History CNN v1 (legacy, either-colour labels)",
         checkpoint=_CHECKPOINT_PATH,
         fuse_rules=False,
         description="Residual CNN reading the last 4 positions; pure neural output.",
@@ -99,12 +139,14 @@ MODEL_SPECS: Dict[str, ModelSpec] = {
         description="Same network trained on the current position only (no history).",
     ),
 }
-DEFAULT_MODEL_KEY = "hybrid"
+DEFAULT_MODEL_KEY = "hybrid_v4"
 
 
 def available_models() -> Dict[str, bool]:
-    """``{model_key: checkpoint file exists}`` for every :data:`MODEL_SPECS` entry."""
-    return {key: spec.checkpoint.is_file() for key, spec in MODEL_SPECS.items()}
+    """``{model_key: every one of its checkpoint files exists}`` for :data:`MODEL_SPECS`."""
+    return {
+        key: all(p.is_file() for p in spec.all_checkpoints) for key, spec in MODEL_SPECS.items()
+    }
 
 
 def _snapshot(state: PlayerPlanState) -> PlayerPlanState:
@@ -165,7 +207,7 @@ class InferenceEngine:
         if model_key not in MODEL_SPECS:
             raise ValueError(f"unknown model {model_key!r}; choose from {list(MODEL_SPECS)}")
         self.spec: ModelSpec = MODEL_SPECS[model_key]
-        self._model: Optional[DeployableModel] = None
+        self._model: Optional[Union[DeployableModel, EnsembleDeployableModel]] = None
         self._model_error: str = ""
         # alpha=1.0 makes the "fused" scores exactly the neural probabilities while
         # keeping the same abstention gates, so every model is gated identically.
@@ -312,16 +354,23 @@ class InferenceEngine:
     # ------------------------------------------------------------------ #
 
     def _load_model(self) -> None:
-        path = self.spec.checkpoint
-        if not path.is_file():
-            self._model_error = f"Checkpoint not found: {path}"
+        paths = self.spec.all_checkpoints
+        missing = [p for p in paths if not p.is_file()]
+        if missing:
+            if len(paths) == 1:
+                self._model_error = f"Checkpoint not found: {missing[0]}"
+            else:
+                self._model_error = (
+                    f"{len(missing)} of {len(paths)} ensemble checkpoints not found "
+                    f"(e.g. {missing[0]})."
+                )
             return
         try:
-            self._model = load_deployable(path)
+            self._model = load_deployable(paths[0]) if len(paths) == 1 else load_ensemble(paths)
             self._model.eval()
         except Exception as exc:
             self._model = None
-            self._model_error = f"Failed to load checkpoint ({path.name}): {exc}"
+            self._model_error = f"Failed to load checkpoint ({paths[0].name}): {exc}"
 
 
 @st.cache_resource(show_spinner="Loading MindCheck model…")

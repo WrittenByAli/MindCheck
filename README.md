@@ -25,12 +25,12 @@ Traditional chess engines output numeric evaluation scores (e.g. `+1.8`) and con
 | Team Member | Roll Number | Primary Role & Component Ownership |
 | :--- | :---: | :--- |
 | **Shahzad Ahmad** | `24I-3090` | **Lead: Data & Neural Core**<br>• PGN Streaming Parser & Game-Level Dataset Splitting<br>• Symbolic Bitboard Fact Extractor & 5-Plan Rule Engine<br>• Spatial-Temporal Tensor Encoding Pipeline ($112 \times 8 \times 8$)<br>• PyTorch Residual CNN Architecture & Baseline Training Loops<br>• Quantitative Evaluation Suite, Confusion Matrices & Ablations |
-| **Muhammad Ali** | `24I-3158` | **Lead: Deployment, UI & Temporal Logic**<br>• Interactive Streamlit Web Application (`src/ui/app.py`)<br>• Dynamic SVG Chessboard Component with Strategic Overlays<br>• Stateful Temporal Plan Tracker (Hysteresis & Onset Backtracking)<br>• Neural-Rule Score Fusion & Prediction Abstention Gating<br>• Deterministic Natural Language Explanation Generator<br>• Stockfish UCI Counterplay Screening & GCR Packaging |
+| **Muhammad Ali** | `24I-3158` | **Lead: Deployment, UI & Temporal Logic**<br>• Interactive Streamlit Web Application (`src/ui/app.py`)<br>• Dynamic SVG Chessboard Component with Strategic Overlays<br>• Stateful Temporal Plan Tracker (Hysteresis & Onset Backtracking)<br>• Neural-Rule Score Fusion & Prediction Abstention Gating<br>• Deterministic Natural Language Explanation Generator<br>• Stockfish UCI Counterplay Screening & GCR Packaging<br>• Phase 3: label-perspective bug fix and the v3/v4 retraining (see [docs/04](docs/04_WORK_DISTRIBUTION_AND_OWNERSHIP.md#5-addendum-phase-3-label-correction-audit-and-retraining-2026-12-0102)) |
 
 **Shared Responsibilities**:
 - Written Strategic Plan Rubric Definition ([docs/06_CHESS_STRATEGY_TAXONOMY_AND_RUBRIC.md](docs/06_CHESS_STRATEGY_TAXONOMY_AND_RUBRIC.md))
 - Double-Blind Independent Annotation of 250 Held-Out Test Windows & Cohen's Kappa Calculation ($\kappa$)
-- Comprehensive Academic Project Report ([docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md](docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md))
+- Comprehensive Academic Project Report (not yet written; see [docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md](docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md) for current compliance status)
 - Presentation Slide Deck & Live Oral Defense (07–09 Dec 2026)
 
 ---
@@ -165,7 +165,12 @@ streamlit run src/ui/app.py
 | **Guess the move** | Pick a game and a side, guess each move on the board, then see the master's move, the engine's verdict on both, and why the master's move works. A running score tracks matches. |
 | **About** | The six plans, the model files, honest metrics (measured against rule-engine weak labels) and limitations. |
 
-The sidebar selects the plan model: **History CNN (4-ply)**, **1-ply baseline CNN**, or the **Neural-rule hybrid** (default). A model whose checkpoint is missing is listed as unavailable rather than replaced.
+The sidebar selects the plan model. Default: **Neural-rule hybrid v4**, a 3-seed ensemble trained
+on corrected side-to-move labels (see [docs/V4_PROTOCOL.md](docs/V4_PROTOCOL.md)); it was adopted
+despite failing a preset per-seed overfitting check, disclosed on the About page. Also available:
+**History CNN v4** (same ensemble, no rule blending), **1-ply baseline CNN**, and the **legacy v1
+hybrid/History CNN** (kept for comparison; trained on labels that did not reliably track whose
+turn it was). A model whose checkpoint is missing is listed as unavailable rather than replaced.
 
 ### Optional: Stockfish engine
 

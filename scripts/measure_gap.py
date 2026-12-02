@@ -120,6 +120,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     row_of = {r["window_id"]: i for i, r in enumerate(rows)}
     if cfg.get("rows"):  # the variant trained on these row kinds only
         records = [rec for rec, row in zip(records, rows) if row.get("sample_kind") in cfg["rows"]]
+    if cfg.get("drop_status"):  # ... and never saw these label statuses
+        status = {r["window_id"]: r["label_status"] for r in rows}
+        records = [rec for rec in records if status[rec.window_id] not in cfg["drop_status"]]
     trained = balance_classes(
         records, max_class_fraction=0.30, seed=42, select=cfg.get("balance", "confidence")
     )

@@ -23,7 +23,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from src.analysis.engine import engine_available  # noqa: E402
 from src.ui import inference_runner  # noqa: E402
-from src.ui.inference_runner import MODEL_SPECS  # noqa: E402
+from src.ui.inference_runner import DEFAULT_MODEL_KEY, MODEL_SPECS  # noqa: E402
 from src.ui.services import ENGINE_DISABLE_ENV, game_from_moves, pgn_text  # noqa: E402
 from src.ui.views.guess import advance, first_index, submit_guess  # noqa: E402
 from src.ui.views.review import move_list_labels  # noqa: E402
@@ -96,12 +96,13 @@ def test_move_list_buttons_jump_to_the_move(no_engine):
 
 
 def test_review_plan_panel_names_the_model(no_engine):
-    if not MODEL_SPECS["hybrid"].checkpoint.is_file():
+    default_spec = MODEL_SPECS[DEFAULT_MODEL_KEY]
+    if not all(p.is_file() for p in default_spec.all_checkpoints):
         pytest.skip("model checkpoint not present (as on CI); covered by the no-checkpoint test")
     at = _app()
     at.slider(key="nav_slider").set_value(15).run()
     text = _text(at)
-    assert MODEL_SPECS["hybrid"].label in text
+    assert default_spec.label in text  # the panel names whichever model is actually selected
     assert "Tracker" in text
 
 

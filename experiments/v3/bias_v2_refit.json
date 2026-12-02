@@ -1,0 +1,43 @@
+{
+  "variant": "G_allpos_uniform",
+  "seed": 42,
+  "tag": "_v2",
+  "val_macro_f1_before": 0.3390587316814479,
+  "val_macro_f1_after_full_fit": 0.4291857534141863,
+  "val_acc_before": 0.41275689172043667,
+  "val_acc_after": 0.64851038422656,
+  "bias": {
+    "K_STORM": -0.7083333333333333,
+    "Q_EXP": 0.04166666666666674,
+    "OUTPOST": 0.29166666666666674,
+    "ROOK_FILE": -0.20833333333333326,
+    "CHAIN_UNDERMINE": -0.9583333333333333,
+    "NO_PLAN": 1.5416666666666667
+  },
+  "per_class_f1_before": {
+    "K_STORM": 0.2884560928798414,
+    "Q_EXP": 0.38457899142333773,
+    "OUTPOST": 0.49804588509579106,
+    "ROOK_FILE": 0.31611092399236557,
+    "CHAIN_UNDERMINE": 0.08195507282152555,
+    "NO_PLAN": 0.46520542387582586
+  },
+  "per_class_f1_after": {
+    "K_STORM": 0.34759599870926106,
+    "Q_EXP": 0.4305107953312071,
+    "OUTPOST": 0.5088641826923077,
+    "ROOK_FILE": 0.38513411122897406,
+    "CHAIN_UNDERMINE": 0.14196594166245152,
+    "NO_PLAN": 0.7610434908609162
+  },
+  "cross_fold_check": {
+    "fit_A_score_B": {
+      "heldout_f1_before": 0.33874743342622643,
+      "heldout_f1_after": 0.4279130037840646
+    },
+    "fit_B_score_A": {
+      "heldout_f1_before": 0.3393673802692175,
+      "heldout_f1_after": 0.42931068912093906
+    }
+  }
+}

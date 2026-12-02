@@ -121,3 +121,31 @@ class TemporalPlanState:
 
 ## 4. Academic Integrity & Defense Readiness
 Both members must be able to explain, debug, and justify any portion of the codebase during the live oral demonstration. Regular peer code reviews and weekly cross-component walkthroughs will be conducted to ensure 100% dual competency.
+
+---
+
+## 5. Addendum: Phase 3 label-correction audit and retraining (2026-12-01/02)
+
+An audit found that the weak-labeler scored both colours and kept whichever was higher, so a
+label could describe the opponent's plan instead of the side to move's — see
+[PHASE1_GENERALIZATION_AUDIT.md](PHASE1_GENERALIZATION_AUDIT.md). **Muhammad Ali** fixed this and
+the related pawn-chain colour bug, wrote the pre-registered retraining protocols, and ran the
+retraining and evaluation (v3: [V3_PROTOCOL.md](V3_PROTOCOL.md); v4, more data plus a seed
+ensemble: [V4_PROTOCOL.md](V4_PROTOCOL.md)), with Shahzad Ahmad informed of the findings and
+fixes rather than performing this round himself. This is in addition to, not a replacement for,
+Shahzad's ownership of the original training pipeline and model architecture (Tasks 1.4–1.8
+above), which this work corrects and retrains rather than redesigns.
+
+| Task ID | Task Description | Shahzad Ahmad | Muhammad Ali | Primary Deliverable |
+| :--- | :--- | :---: | :---: | :--- |
+| **3.1** | Label-perspective & pawn-chain bug fixes | I | **R / A** | `src/data/weak_labeler.py`, `src/rules/rule_engine.py` |
+| **3.2** | v3 protocol & retraining (corrected labels) | I | **R / A** | `docs/V3_PROTOCOL.md`, `scripts/run_v3.py` |
+| **3.3** | v4 protocol & retraining (more data + ensemble) | I | **R / A** | `docs/V4_PROTOCOL.md`, `scripts/run_v4.py` |
+
+**Status (decided 2026-12-02):** both retrained candidates failed a preset per-seed overfitting
+check (gate B) and were not promoted automatically. The team decided to adopt the v4 three-seed
+ensemble as the app's default model anyway, because it generalises closely to brand-new games
+(gates D and E) and clearly outperforms the previous model on the corrected task. Implemented in
+`src/ui/inference_runner.py` (`DEFAULT_MODEL_KEY = "hybrid_v4"`); `mindcheck_final.pt` itself is
+untouched and kept selectable for comparison, labelled "legacy" in the app. The override is
+disclosed on the app's About page.

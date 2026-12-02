@@ -126,6 +126,35 @@ def test_cpu_auto_storage_falls_back_to_memmap_over_ram_budget(cache) -> None:
     assert BatchLoader(path, idx, labels, max_ram_bytes=10).storage == "memmap"
 
 
+def test_failed_allocation_falls_back_to_identical_memmap_batches(cache, monkeypatch) -> None:
+    path, _tensors, labels = cache
+    idx = np.arange(N)
+    options = dict(batch_size=8, shuffle=True, mirror_p=0.5, seed=7)
+    expected = _collect(BatchLoader(path, idx, labels, 56, storage="ram", **options))
+
+    def no_memory(self):
+        raise RuntimeError("DefaultCPUAllocator: not enough memory: you tried to allocate 1 bytes.")
+
+    monkeypatch.setattr(BatchLoader, "_materialize", no_memory)
+    loader = BatchLoader(path, idx, labels, 56, **options)
+    assert loader.storage == "memmap"
+    x, y = _collect(loader)
+    assert torch.equal(x, expected[0]) and torch.equal(y, expected[1])
+    with pytest.raises(RuntimeError, match="not enough memory"):
+        BatchLoader(path, idx, labels, 56, storage="ram", **options)  # asked for: no fallback
+
+
+def test_other_loading_errors_are_not_hidden(cache, monkeypatch) -> None:
+    path, _tensors, labels = cache
+
+    def broken(self):
+        raise RuntimeError("corrupt cache")
+
+    monkeypatch.setattr(BatchLoader, "_materialize", broken)
+    with pytest.raises(RuntimeError, match="corrupt cache"):
+        BatchLoader(path, np.arange(N), labels, 56)
+
+
 def test_invalid_arguments_raise(cache) -> None:
     path, _tensors, labels = cache
     with pytest.raises(ValueError):

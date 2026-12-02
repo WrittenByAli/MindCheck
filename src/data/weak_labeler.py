@@ -13,6 +13,13 @@ wins the aggregate; a one-ply flicker that fizzles out averages down to
 ``NO_PLAN``. The same ambiguity/threshold gating as the rule engine is applied
 to the aggregate, so the label is deterministic.
 
+A label always describes the player to move at ply ``t``: that one colour is
+scored at ``t`` and at every look-ahead ply, whoever is to move there.
+(Labels made before ``LABEL_VERSION`` took the stronger score of either
+colour; reproduce them from commit ``fa6e55b``.) ``label_status`` separates a
+``quiet`` ``NO_PLAN`` (no plan reaches the threshold) from a ``tie`` (a plan
+reaches it but does not lead by the margin).
+
 :func:`filter_and_balance` then drops low-confidence / lopsided-material records,
 caps positions per game, and downsamples over-represented classes.
 
@@ -42,7 +49,10 @@ __all__ = [
     "material_balance",
     "PLAN_ORDER",
     "PLAN_IDS",
+    "LABEL_VERSION",
 ]
+
+LABEL_VERSION = "side_to_move_v2"
 
 PLAN_ORDER = ["K_STORM", "Q_EXP", "OUTPOST", "ROOK_FILE", "CHAIN_UNDERMINE"]
 PLAN_IDS: Dict[str, int] = {name: idx for idx, name in enumerate(PLAN_ORDER)}
@@ -76,6 +86,7 @@ class LabeledPositionRecord:
     black_elo: Optional[int] = None
     result: str = "*"
     split: str = ""
+    label_status: str = ""  # "plan" / "quiet" / "tie"; "" in caches without it
 
 
 def material_balance(board: chess.Board) -> int:
@@ -124,18 +135,20 @@ class RetrospectiveWeakLabeler:
         if total_plies < self.start_ply:
             return []
 
-        # Score every ply once (reused by all overlapping look-ahead windows).
-        per_ply_scores: Dict[int, Dict[str, float]] = {}
+        # Score every ply once for both colours (reused by overlapping look-aheads).
+        per_ply_scores: Dict[int, Dict[chess.Color, Dict[str, float]]] = {}
         for t in range(self.start_ply, total_plies + 1):
             lo = max(0, t - (self.history_length - 1))
-            per_ply_scores[t] = self.engine.evaluate_window(boards[lo : t + 1]).all_scores
+            per_ply_scores[t] = self.engine.scores_by_color(boards[lo : t + 1])
 
         records: List[LabeledPositionRecord] = []
         for t in range(self.start_ply, total_plies + 1):
-            windows = [per_ply_scores[t]]
-            for k in range(1, self.lookahead + 1):
-                if t + k in per_ply_scores:
-                    windows.append(per_ply_scores[t + k])
+            mover = boards[t].turn  # held fixed across the whole look-ahead
+            windows = [
+                per_ply_scores[u][mover]
+                for u in range(t, t + self.lookahead + 1)
+                if u in per_ply_scores
+            ]
 
             agg = {p: sum(w[p] for w in windows) / len(windows) for p in PLAN_ORDER}
             label_class, label_id, confidence = self._decide(agg)
@@ -155,9 +168,15 @@ class RetrospectiveWeakLabeler:
                     white_elo=white_elo,
                     black_elo=black_elo,
                     result=result,
+                    label_status=self._status(label_class, agg),
                 )
             )
         return records
+
+    def _status(self, label_class: str, agg: Dict[str, float]) -> str:
+        if label_class != "NO_PLAN":
+            return "plan"
+        return "tie" if max(agg.values()) >= self.threshold else "quiet"
 
     def _decide(self, agg: Dict[str, float]):
         """Apply threshold + ambiguity gating to the aggregated scores."""

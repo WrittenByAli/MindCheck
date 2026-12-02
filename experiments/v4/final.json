@@ -1,0 +1,31 @@
+{
+  "gates": {
+    "A": {
+      "passed": true
+    },
+    "B": {
+      "passed": false,
+      "failed_seeds": [
+        42,
+        123,
+        999
+      ]
+    },
+    "C": {
+      "passed": false
+    },
+    "D": {
+      "passed": true,
+      "abs_diff": {
+        "42": 0.001489618914464863,
+        "123": 0.0024208332895765405,
+        "999": 0.00012278677404448102
+      }
+    },
+    "E": {
+      "passed": true
+    }
+  },
+  "all_gates_passed": false,
+  "chosen_predictor": "ensemble"
+}

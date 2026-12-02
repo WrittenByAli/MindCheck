@@ -44,10 +44,12 @@ import numpy as np  # noqa: E402
 
 from src.data.pgn_parser import StreamingPGNParser  # noqa: E402
 from src.data.tensor_encoder import BoardPlaneEncoder, ChessTensorEncoder  # noqa: E402
+from src.data.weak_labeler import LABEL_VERSION  # noqa: E402
 from src.data.window_extractor import default_game_id, extract_windows  # noqa: E402
 
 DEFAULT_REFERENCE = _REPO_ROOT / "data" / "processed" / "scaled_80k"
-DEFAULT_OUT = _REPO_ROOT / "data" / "processed" / "allpos"
+# Side-to-move labels. data/processed/allpos holds the earlier either-colour labels.
+DEFAULT_OUT = _REPO_ROOT / "data" / "processed" / "allpos_stm"
 SHEET = _REPO_ROOT / "data" / "annotations" / "raw_annotations_member1.csv"
 SHEET_PGN = _REPO_ROOT / "data" / "raw" / "lichess_elite_subset.pgn"
 PER_GAME = {"train": 30, "val": 25}
@@ -162,6 +164,7 @@ def _process_game(text: str) -> Optional[Dict[str, Any]]:
                 "label_class": r.label_class,
                 "label_id": r.label_id,
                 "weak_confidence": r.weak_confidence,
+                "label_status": r.label_status,
                 "material_balance": r.material_balance,
                 "split": job["split"],
                 "fen": r.fen,
@@ -354,6 +357,8 @@ def build_split(
         "benchmark_games_dropped": dropped_games,
         "benchmark_input_windows_dropped": dropped_inputs,
         "labels": "rule-engine weak labels (look-ahead derived)",
+        "label_version": LABEL_VERSION,
+        "status_counts": dict(Counter(r["label_status"] for r in records)),
         "build_seconds": round(time.time() - start, 1),
         "checks": checks,
     }
