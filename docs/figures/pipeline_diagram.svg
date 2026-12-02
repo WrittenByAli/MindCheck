@@ -50,6 +50,10 @@
   <!-- Training arrows -->
   <path d="M214,90 H254" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M359,120 V165" stroke="#333" stroke-width="1.5" fill="none"/>
+  <!-- the training-side rule engine only ever sees boards the labeler already built from the
+       parsed game; this traces that provenance without implying a direct one-hop call -->
+  <path d="M464,90 H919 V190" stroke="#999" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrow)" fill="none"/>
+  <text x="700" y="86" font-size="13" fill="#777" text-anchor="middle" font-style="italic">(via the labeler's internal replay, not a direct call)</text>
   <path d="M359,165 H364 V190" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M359,165 H629 V190" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M364,250 V300" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
