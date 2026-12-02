@@ -235,40 +235,7 @@ flip every move on noisy positions, which is not useful for a learning tool.
 
 ## 5. System Architecture
 
-```
-PGN / sample game
-      │
-      ▼
-StreamingPGNParser  ──reject──▶ (illegal moves, wrong variant, too short)
-      │ validated chess.pgn.Game
-      ▼
-extract_windows()  →  up to 8-board PositionWindow per ply (ply ≥ 12)
-      │
-      ▼
-ChessTensorEncoder            [TRAINING ONLY, look-ahead 8 plies]
-   (112,8,8) tensor,     ◀──────────────────  RetrospectiveWeakLabeler
-   attacker perspective          scores every ply with                SymbolicRuleEngine
-   (mirrored if Black)           SymbolicRuleEngine, current           + ChessFactExtractor
-      │                         + next-8-ply average
-      ▼
-DeployableModel (HistoryChessResNet, newest 4 or 8 boards)
-      │ 6 logits
-      ▼
-temperature scale (T=1.2) → + per-class bias → softmax
-      │                                                    SymbolicRuleEngine
-      ▼                                                    (side to move, live position)
-HybridFusionEngine  ◀──────────────────────────────────────────┘
-   70% neural / 30% rule, abstain if low-confidence or ambiguous
-      │
-      ▼
-TemporalPlanTracker  (2-ply activate/switch, 3-ply decay)
-      │
-      ▼
-DeterministicExplanationGenerator  → fixed templates + verified board facts
-      │
-      ▼
-Streamlit UI (Review / Play / Guess the move / About)
-```
+![MindCheck end-to-end pipeline, training and inference](docs/figures/pipeline_diagram.svg)
 
 The point of drawing it this way is the two paths into fusion: the rule engine appears twice, once
 feeding the weak labeler during training (with look-ahead) and once feeding live inference (without
