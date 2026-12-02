@@ -125,7 +125,7 @@
   <path d="M954,690 V750" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
 
   <!-- board history -> rule engine (its own corridor, y=705) -->
-  <path d="M129,660 V705 H1180 V600" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M129,660 V705 H1180 V690" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <text x="600" y="702" font-size="13" fill="#555" text-anchor="middle">board history, read directly</text>
 
   <!-- rule engine -> fusion (its own separate corridor, y=725, offset so the two lines never overlap) -->
