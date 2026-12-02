@@ -10,6 +10,9 @@ python-chess>=1.9.4
 
 # Web Dashboard & Interactive Frontend
 streamlit>=1.30.0
+# The chessboard component needs PyArrow. PyArrow 26.0.1 fails to import with
+# NumPy 1.x (required below), so keep this pin while numpy<2 is in place.
+pyarrow==25.0.1
 
 # Scientific Computing & Data Processing
 numpy>=1.24.0,<2.0.0

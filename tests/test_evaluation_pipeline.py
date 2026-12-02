@@ -21,13 +21,24 @@ import unittest
 from pathlib import Path
 from typing import List
 
+import chess
 import numpy as np
+import pandas as pd
+import torch
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.models.bootstrap import cluster_bootstrap_f1, run_bootstrap  # noqa: E402
+from src.data.tensor_encoder import ChessTensorEncoder  # noqa: E402
+from src.models.bootstrap import (  # noqa: E402
+    cluster_bootstrap_f1,
+    paired_bootstrap_difference,
+    run_bootstrap,
+)
+from src.models.evaluate import BenchmarkRunner, load_histories  # noqa: E402
+from src.models.failure_report import build_report, select_cases  # noqa: E402
+from src.models.inference import DeployableModel, save_deployable  # noqa: E402
 from src.models.metrics import (  # noqa: E402
     compute_metrics,
     generate_all_metrics,
@@ -357,142 +368,254 @@ class TestGenerateAllMetrics(unittest.TestCase):
             csv_path = _make_results_csv(td_path)
             generate_all_metrics(csv_path, td_path)
             md_text = (td_path / "metrics_report.md").read_text(encoding="utf-8")
-            self.assertIn("History ResNet", md_text)
-            self.assertIn("Single-Board", md_text)
+            self.assertIn("History CNN", md_text)
+            self.assertIn("Current-Position", md_text)
             self.assertIn("Hybrid", md_text)
 
 
-# ── BenchmarkRunner (mocked model) ────────────────────────────────────────────
+# ── Real-history fixtures ────────────────────────────────────────────────────
+
+_MOVES = (
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 " "Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7 c4 c6 Nc3 Bb7"
+).split()
 
 
-class TestBenchmarkRunner(unittest.TestCase):
+def _boards_after(n_plies: int) -> chess.Board:
+    board = chess.Board()
+    for san in _MOVES[:n_plies]:
+        board.push_san(san)
+    return board
 
-    def _sample_record(self, label: str = "K_STORM", turn: str = "white") -> dict:
-        return {
-            "window_id": "test_win_1",
-            "game_id": "test_game_1",
-            "ply_index": "10",
-            "turn": turn,
-            "fen_current": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-            "label": label,
-        }
 
-    def test_evaluate_record_returns_dict(self):
-        from src.models.evaluate import BenchmarkRunner
+def _record(ply: int, label: str = "NO_PLAN", window_id: str = "") -> dict:
+    board = _boards_after(ply)
+    return {
+        "window_id": window_id or f"w{ply}",
+        "game_id": "Alpha_Beta_2025.11.01_1",
+        "ply_index": str(ply),
+        "turn": "white" if board.turn == chess.WHITE else "black",
+        "fen_current": board.fen(),
+        "label": label,
+    }
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record())
-        self.assertIsInstance(row, dict)
 
-    def test_evaluate_record_has_true_label(self):
-        from src.models.evaluate import BenchmarkRunner
+def _write_pgn(directory: Path) -> Path:
+    text = " ".join((f"{i // 2 + 1}. " if i % 2 == 0 else "") + san for i, san in enumerate(_MOVES))
+    path = directory / "games.pgn"
+    path.write_text(
+        '[White "Alpha"]\n[Black "Beta"]\n[Date "2025.11.01"]\n[Round "1"]\n\n' + text + " *\n",
+        encoding="utf-8",
+    )
+    return path
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record("Q_EXP"))
+
+def _write_checkpoint(directory: Path, name: str, keep: int) -> Path:
+    """A tiny untrained deployable model, for exercising the plumbing only."""
+    torch.manual_seed(keep)
+    model = DeployableModel(keep=keep, channels=4, num_blocks=1)
+    return save_deployable(model, directory / name)
+
+
+def _write_rows(path: Path, rows: List[dict]) -> Path:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+class _TempDirCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.pgn = _write_pgn(self.dir)
+        self.history_ckpt = _write_checkpoint(self.dir, "history.pt", keep=56)
+        self.baseline_ckpt = _write_checkpoint(self.dir, "baseline.pt", keep=14)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+
+# ── History reconstruction ───────────────────────────────────────────────────
+
+
+class TestLoadHistories(_TempDirCase):
+    def test_boards_are_the_real_consecutive_positions(self):
+        history = load_histories(self.pgn, [_record(20)])["w20"]
+        self.assertEqual(
+            [b.fen() for b in history.boards], [_boards_after(p).fen() for p in range(13, 21)]
+        )
+
+    def test_moves_are_the_eight_before_the_position(self):
+        history = load_histories(self.pgn, [_record(20)])["w20"]
+        self.assertEqual(history.moves_san, _MOVES[12:20])
+
+    def test_early_position_has_shorter_history_without_padding(self):
+        history = load_histories(self.pgn, [_record(3)])["w3"]
+        self.assertEqual(len(history.boards), 4)  # start position plus three moves
+        self.assertEqual(history.moves_san, _MOVES[:3])
+
+    def test_unknown_position_raises_instead_of_padding(self):
+        record = _record(20)
+        record["fen_current"] = chess.Board().fen()
+        with self.assertRaisesRegex(ValueError, "not found"):
+            load_histories(self.pgn, [record])
+
+    def test_two_ids_for_one_position_both_resolve(self):
+        records = [_record(20, window_id="a"), _record(20, window_id="b")]
+        self.assertEqual(set(load_histories(self.pgn, records)), {"a", "b"})
+
+
+# ── BenchmarkRunner ──────────────────────────────────────────────────────────
+
+
+class TestBenchmarkRunner(_TempDirCase):
+    def _runner(self) -> BenchmarkRunner:
+        return BenchmarkRunner(self.history_ckpt, self.baseline_ckpt)
+
+    def _captured_input(self, ply: int) -> np.ndarray:
+        runner = self._runner()
+        seen = []
+        handle = runner.history_model.register_forward_pre_hook(
+            lambda _module, args: seen.append(args[0].clone())
+        )
+        history = load_histories(self.pgn, [_record(ply)])[f"w{ply}"]
+        runner.evaluate_record(_record(ply), history)
+        handle.remove()
+        return seen[0][0].numpy()
+
+    def test_model_receives_the_real_history_white_to_move(self):
+        expected, _ = ChessTensorEncoder().encode_window(
+            [_boards_after(p) for p in range(13, 21)], attacker=chess.WHITE
+        )
+        np.testing.assert_array_equal(self._captured_input(20), expected)
+
+    def test_attacker_is_the_side_to_move_when_black(self):
+        expected, _ = ChessTensorEncoder().encode_window(
+            [_boards_after(p) for p in range(12, 20)], attacker=chess.BLACK
+        )
+        np.testing.assert_array_equal(self._captured_input(19), expected)
+
+    def test_row_has_valid_predictions_and_real_moves(self):
+        history = load_histories(self.pgn, [_record(20, "Q_EXP")])["w20"]
+        row = self._runner().evaluate_record(_record(20, "Q_EXP"), history)
         self.assertEqual(row["true_label"], "Q_EXP")
-
-    def test_evaluate_record_has_all_pred_columns(self):
-        from src.models.evaluate import BenchmarkRunner
-
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record())
+        self.assertEqual(row["history_moves_san"], " ".join(_MOVES[12:20]))
         for col in ("hist_pred", "single_pred", "rule_pred", "hybrid_pred"):
-            self.assertIn(col, row)
+            self.assertIn(row[col], PLAN_LABELS)
+        for prefix in ("hist_p_", "single_p_", "hybrid_p_"):
+            total = sum(row[prefix + lbl.lower()] for lbl in PLAN_LABELS)
+            self.assertAlmostEqual(total, 1.0, places=2)
 
-    def test_evaluate_record_pred_labels_are_valid(self):
-        from src.models.evaluate import BenchmarkRunner
+    def test_turn_mismatch_raises(self):
+        record = _record(20)
+        history = load_histories(self.pgn, [record])["w20"]
+        record["turn"] = "black"
+        with self.assertRaisesRegex(ValueError, "turn mismatch"):
+            self._runner().evaluate_record(record, history)
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record())
-        for col in ("hist_pred", "single_pred", "rule_pred", "hybrid_pred"):
-            self.assertIn(row[col], PLAN_LABELS, f"{col} returned invalid label: {row[col]}")
+    def test_missing_checkpoint_raises(self):
+        with self.assertRaises(FileNotFoundError):
+            BenchmarkRunner(self.dir / "nope.pt", self.baseline_ckpt)
 
-    def test_evaluate_record_has_per_class_probs(self):
-        from src.models.evaluate import BenchmarkRunner
+    def test_multi_ply_baseline_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "1 ply"):
+            BenchmarkRunner(self.history_ckpt, self.history_ckpt)
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record())
-        for label in PLAN_LABELS:
-            safe = label.lower()
-            self.assertIn(f"hist_p_{safe}", row)
-            self.assertIn(f"single_p_{safe}", row)
+    def test_one_ply_history_model_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "more than 1 ply"):
+            BenchmarkRunner(self.baseline_ckpt, self.baseline_ckpt)
 
-    def test_evaluate_record_probs_sum_to_one(self):
-        from src.models.evaluate import BenchmarkRunner
+    def test_run_applies_exclusions_and_records_them(self):
+        test_csv = _write_rows(self.dir / "gt.csv", [_record(18), _record(19), _record(20)])
+        excluded = _write_rows(self.dir / "ex.csv", [{"window_id": "w19", "reason": "leak"}])
+        out = self._runner().run(test_csv, self.pgn, self.dir / "out", excluded)
+        with open(out, newline="", encoding="utf-8") as fh:
+            self.assertEqual([r["window_id"] for r in csv.DictReader(fh)], ["w18", "w20"])
+        meta = json.loads((out.parent / "evaluation_metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual((meta["n_excluded"], meta["n_evaluated"]), (1, 2))
+        self.assertEqual(meta["history_model"]["plies"], 4)
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record())
-        hist_total = sum(row[f"hist_p_{lbl.lower()}"] for lbl in PLAN_LABELS)
-        # hist_pred with no model is uniform (1/6 each), sum ≈ 1.0
-        self.assertAlmostEqual(hist_total, 1.0, places=3)
+    def test_run_fails_loudly_on_a_bad_record(self):
+        bad = _record(20)
+        bad["turn"] = "black"
+        test_csv = _write_rows(self.dir / "gt.csv", [_record(18), bad])
+        with self.assertRaises(ValueError):
+            self._runner().run(test_csv, self.pgn, self.dir / "out")
+        self.assertFalse((self.dir / "out" / "evaluation_results.csv").exists())
 
-    def test_evaluate_record_black_turn(self):
-        from src.models.evaluate import BenchmarkRunner
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        row = runner.evaluate_record(self._sample_record(turn="black"))
-        self.assertIn(row["hist_pred"], PLAN_LABELS)
+# ── Paired bootstrap ─────────────────────────────────────────────────────────
 
-    def test_run_saves_csv_to_output_dir(self):
-        from src.models.evaluate import BenchmarkRunner
 
-        with tempfile.TemporaryDirectory() as td:
-            td_path = Path(td)
-            csv_path = _make_results_csv(td_path)
-            # Rename to test_ground_truth.csv to simulate input format
-            gt_path = td_path / "test_ground_truth.csv"
-            # Read the csv we made and rewrite with "label" column
-            import pandas as pd
+class TestPairedBootstrap(unittest.TestCase):
+    def setUp(self):
+        self.games = np.array([f"g{i % 10}" for i in range(120)])
+        self.truth = np.array([PLAN_LABELS[i % 6] for i in range(120)])
+        self.wrong = np.roll(self.truth, 1)
 
-            df = pd.read_csv(csv_path)
-            df = df.rename(columns={"true_label": "label"})
-            df.to_csv(gt_path, index=False)
+    def test_identical_systems_have_zero_difference(self):
+        d = paired_bootstrap_difference(
+            self.games, self.truth, self.wrong, self.wrong, n_bootstrap=50
+        )
+        self.assertEqual((d["point_difference"], d["ci_lower"], d["ci_upper"]), (0.0, 0.0, 0.0))
 
-            out_dir = td_path / "out"
-            runner = BenchmarkRunner(checkpoint_path=None)
-            out_path = runner.run(gt_path, out_dir)
-            self.assertTrue(out_path.exists())
-            self.assertGreater(out_path.stat().st_size, 0)
+    def test_better_system_has_positive_interval(self):
+        d = paired_bootstrap_difference(
+            self.games, self.truth, self.truth, self.wrong, n_bootstrap=50
+        )
+        self.assertEqual(d["point_difference"], 1.0)
+        self.assertGreater(d["ci_lower"], 0.9)
 
-    def test_run_output_has_correct_columns(self):
-        import pandas as pd
+    def test_point_estimate_is_the_full_data_score(self):
+        ci = cluster_bootstrap_f1(self.games, self.truth, self.truth, n_bootstrap=50)
+        self.assertEqual(ci["point_estimate"], 1.0)
 
-        from src.models.evaluate import BenchmarkRunner
 
-        with tempfile.TemporaryDirectory() as td:
-            td_path = Path(td)
-            csv_path = _make_results_csv(td_path)
-            gt_path = td_path / "test_ground_truth.csv"
-            df = pd.read_csv(csv_path)
-            df = df.rename(columns={"true_label": "label"})
-            df.to_csv(gt_path, index=False)
+# ── Failure report ───────────────────────────────────────────────────────────
 
-            out_dir = td_path / "out"
-            runner = BenchmarkRunner(checkpoint_path=None)
-            out_path = runner.run(gt_path, out_dir)
-            result_df = pd.read_csv(out_path)
-            for col in (
-                "window_id",
-                "game_id",
-                "true_label",
-                "hist_pred",
-                "single_pred",
-                "rule_pred",
-                "hybrid_pred",
-            ):
-                self.assertIn(col, result_df.columns, f"Missing column: {col}")
 
-    def test_model_unavailable_flag_set_without_checkpoint(self):
-        from src.models.evaluate import BenchmarkRunner
+def _result_row(window_id: str, truth: str, pred: str, confidence: float) -> dict:
+    row = {"window_id": window_id, "true_label": truth, "hist_pred": pred}
+    for label in PLAN_LABELS:
+        row[f"hist_p_{label.lower()}"] = confidence if label == pred else (1 - confidence) / 5
+    return row
 
-        runner = BenchmarkRunner(checkpoint_path=None)
-        self.assertFalse(runner.model_available)
 
-    def test_invalid_checkpoint_path_handled_gracefully(self):
-        from src.models.evaluate import BenchmarkRunner
+class TestSelectCases(unittest.TestCase):
+    def test_definitions_and_confidence_order(self):
+        results = pd.DataFrame(
+            [
+                _result_row("fp_low", "NO_PLAN", "Q_EXP", 0.5),
+                _result_row("fp_high", "NO_PLAN", "K_STORM", 0.9),
+                _result_row("fn", "OUTPOST", "NO_PLAN", 0.8),
+                _result_row("wrong_plan", "OUTPOST", "Q_EXP", 0.99),
+                _result_row("correct", "NO_PLAN", "NO_PLAN", 0.99),
+            ]
+        )
+        false_pos, false_neg = select_cases(results)
+        self.assertEqual(list(false_pos["window_id"]), ["fp_high", "fp_low"])
+        self.assertEqual(list(false_neg["window_id"]), ["fn"])
 
-        runner = BenchmarkRunner(checkpoint_path="/nonexistent/path/model.pt")
-        self.assertFalse(runner.model_available)
+
+class TestBuildReport(_TempDirCase):
+    def test_end_to_end_report_uses_real_history(self):
+        records = [_record(p, label) for p, label in ((18, "NO_PLAN"), (20, "OUTPOST"))]
+        test_csv = _write_rows(self.dir / "gt.csv", records)
+        out_dir = self.dir / "out"
+        results = BenchmarkRunner(self.history_ckpt, self.baseline_ckpt).run(
+            test_csv, self.pgn, out_dir
+        )
+        generate_all_metrics(results, out_dir)
+        run_bootstrap(results, out_dir, n_bootstrap=20)
+        report = build_report(out_dir, self.pgn, self.dir / "report.md")
+        text = report.read_text(encoding="utf-8")
+        self.assertIn("History CNN: `history.pt`, 4 plies", text)
+        self.assertIn("What this analysis does not establish", text)
+        frame = pd.read_csv(results)
+        false_pos, false_neg = select_cases(frame)
+        for window_id in [*false_pos["window_id"], *false_neg["window_id"]]:
+            self.assertIn(f"`{window_id}`", text)
 
 
 if __name__ == "__main__":

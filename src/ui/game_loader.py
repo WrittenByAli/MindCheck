@@ -29,7 +29,7 @@ import io
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import chess
 import chess.pgn
@@ -297,9 +297,10 @@ class GameIndex:
 _SAMPLES_DIR = Path(__file__).resolve().parents[2] / "data" / "samples"
 
 SAMPLE_GAMES: Dict[str, Path] = {
-    "Fischer vs Larsen (1958) — K_STORM": _SAMPLES_DIR / "1_fischer_larsen_1958_k_storm.pgn",
+    "Anderssen vs Kieseritzky (1851, Immortal Game) — K_STORM": _SAMPLES_DIR
+    / "1_anderssen_kieseritzky_1851_k_storm.pgn",
     "Petrosian vs Spassky (1966) — Q_EXP": _SAMPLES_DIR / "2_petrosian_spassky_1966_q_exp.pgn",
-    "Kasparov vs Karpov (1985 G16) — OUTPOST": _SAMPLES_DIR / "3_kasparov_karpov_1985_outpost.pgn",
+    "Karpov vs Kasparov (1985 G16) — OUTPOST": _SAMPLES_DIR / "3_karpov_kasparov_1985_outpost.pgn",
     "Morphy vs Duke of Brunswick (1858) — ROOK_FILE": _SAMPLES_DIR
     / "4_morphy_duke_1858_rook_file.pgn",
     "Botvinnik vs Capablanca (1938) — CHAIN_UNDERMINE": _SAMPLES_DIR
@@ -324,72 +325,156 @@ def load_pgn_text(pgn_text: str) -> Optional[chess.pgn.Game]:
     return game
 
 
-def render_game_loader() -> Optional[chess.pgn.Game]:
+MAX_IMPORTED_GAMES = 200
+
+
+def parse_user_pgn(pgn_text: str) -> tuple[List[chess.pgn.Game], Optional[str]]:
+    """Parse user-supplied PGN text into complete, standard-chess games.
+
+    Returns ``(games, error)``. ``error`` is a user-facing message when nothing
+    usable was found; games with an illegal or unreadable move are rejected
+    rather than reviewed with moves missing.
+    """
+    if not pgn_text.strip():
+        return [], "The PGN is empty."
+    handle = io.StringIO(pgn_text)
+    games: List[chess.pgn.Game] = []
+    problems: List[str] = []
+    for number in range(1, MAX_IMPORTED_GAMES + 1):
+        try:
+            game = chess.pgn.read_game(handle)
+        except Exception as exc:  # malformed input should never crash the app
+            problems.append(f"game {number}: {exc}")
+            break
+        if game is None:
+            break
+        variant = game.headers.get("Variant", "Standard").strip().lower()
+        if variant not in ("", "standard", "chess", "from position"):
+            problems.append(f"game {number}: variant '{variant}' is not supported")
+        elif game.errors:
+            problems.append(f"game {number}: {game.errors[0]}")
+        elif game.next() is None:
+            problems.append(f"game {number}: no moves found")
+        else:
+            games.append(game)
+    if games:
+        return games, None
+    detail = problems[0] if problems else "no moves found"
+    return [], f"Could not read a complete game ({detail}). Check that this is a valid PGN."
+
+
+def _game_label(game: chess.pgn.Game, index: int) -> str:
+    h = game.headers
+    return (
+        f"{index + 1}. {h.get('White', '?')} vs {h.get('Black', '?')} "
+        f"({h.get('Date', '?')}, {h.get('Result', '*')})"
+    )
+
+
+SOURCE_SAMPLES = "Curated Master Match Library"
+SOURCE_UPLOAD = "Upload Custom PGN"
+SOURCE_PASTE = "Paste PGN"
+SOURCE_PLAYED = "Game you just played"
+
+#: Widget keys owned by the loader (kept alive across app modes by ``app.py``).
+LOADER_STATE_KEYS = ("src_mode", "sample_choice", "paste_text", "multi_game_choice")
+#: Session key holding the PGN of a game played in the app (enables SOURCE_PLAYED).
+PLAYED_PGN_KEY = "played_pgn"
+
+
+def _load_sample(area: Any) -> Optional[chess.pgn.Game]:
+    label = area.selectbox(
+        "Select a game",
+        list(SAMPLE_GAMES.keys()),
+        index=0,
+        key="sample_choice",
+    )
+    path = SAMPLE_GAMES[label]
+    if not path.is_file():
+        area.error(f"Sample file not found: {path.name}")
+        return None
+    with open(path, "r", encoding="utf-8") as fh:
+        game = load_pgn_text(fh.read())
+    if game is None:
+        area.error("Could not parse the selected sample game.")
+    return game
+
+
+def _read_user_text(area: Any, mode: str) -> Optional[str]:
+    """PGN text from the upload widget or the paste box (``None`` = nothing yet)."""
+    if mode == SOURCE_UPLOAD:
+        uploaded = area.file_uploader(
+            "Upload PGN file (≤ 10 MB)",
+            type=["pgn"],
+            accept_multiple_files=False,
+            key="upload_file",
+        )
+        if uploaded is None:
+            area.info(
+                "Upload a `.pgn` file. On Lichess or Chess.com, open a game and use "
+                "Share/Export → Download PGN."
+            )
+            return None
+        if uploaded.size > 10 * 1024 * 1024:
+            area.error("File is too large (> 10 MB). Please upload a smaller PGN.")
+            return None
+        return uploaded.getvalue().decode("utf-8", errors="replace")
+    text = area.text_area(
+        "Paste PGN text",
+        height=180,
+        key="paste_text",
+        placeholder='[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 ...',
+    )
+    if not text.strip():
+        area.info("Paste a game in PGN format, then press Ctrl+Enter.")
+        return None
+    return text
+
+
+def render_game_loader(area: Optional[object] = None) -> Optional[chess.pgn.Game]:
     """Render the sidebar game-selection widget and return the active game.
 
-    Two modes:
-    - **Curated Master Match Library** – dropdown over :data:`SAMPLE_GAMES`.
-    - **Upload Custom PGN** – ``st.file_uploader`` accepting ``.pgn`` files.
+    Sources: the curated sample library, an uploaded ``.pgn`` file, pasted PGN
+    text, and (once one exists) the game just played in the app's Play mode.
 
-    Returns ``None`` when no game is selected or the upload could not be parsed.
-    Shows an inline error/warning via ``st.sidebar.error`` on parse failure.
+    Returns ``None`` when no game is selected or the input could not be parsed;
+    parse failures are shown with ``error`` in ``area`` (default: the sidebar).
     """
     import streamlit as st  # local import so the module is importable without streamlit
 
-    st.sidebar.header("♟️ Game Selection")
-    mode = st.sidebar.radio(
+    area = area if area is not None else st.sidebar
+
+    area.markdown("<div class='mc-label'>Game source</div>", unsafe_allow_html=True)
+    sources = [SOURCE_SAMPLES, SOURCE_UPLOAD, SOURCE_PASTE]
+    played = st.session_state.get(PLAYED_PGN_KEY)
+    if played:
+        sources.append(SOURCE_PLAYED)
+    if st.session_state.get("src_mode") not in sources:
+        st.session_state.pop("src_mode", None)
+    mode = area.radio(
         "Source",
-        ["Curated Master Match Library", "Upload Custom PGN"],
+        sources,
         index=0,
+        key="src_mode",
         label_visibility="collapsed",
     )
 
-    if mode == "Curated Master Match Library":
-        label = st.sidebar.selectbox(
-            "Select a game",
-            list(SAMPLE_GAMES.keys()),
-            index=0,
-        )
-        path = SAMPLE_GAMES[label]
-        if not path.is_file():
-            st.sidebar.error(f"Sample file not found: {path.name}")
-            return None
-        with open(path, "r", encoding="utf-8") as fh:
-            pgn_text = fh.read()
-        game = load_pgn_text(pgn_text)
-        if game is None:
-            st.sidebar.error("Could not parse the selected sample game.")
-            return None
-        return game
-
-    # Upload mode
-    uploaded = st.sidebar.file_uploader(
-        "Upload PGN file (≤ 10 MB)",
-        type=["pgn"],
-        accept_multiple_files=False,
-    )
-    if uploaded is None:
-        st.sidebar.info("Upload a `.pgn` file to begin.")
+    if mode == SOURCE_SAMPLES:
+        return _load_sample(area)
+    pgn_text = str(played) if mode == SOURCE_PLAYED else _read_user_text(area, mode)
+    if pgn_text is None:
         return None
 
-    if uploaded.size > 10 * 1024 * 1024:
-        st.sidebar.error("File is too large (> 10 MB). Please upload a smaller PGN.")
+    games, error = parse_user_pgn(pgn_text)
+    if error:
+        area.error(error)
         return None
-
-    pgn_text = uploaded.read().decode("utf-8", errors="replace")
-    if not pgn_text.strip():
-        st.sidebar.error("Uploaded file is empty.")
-        return None
-
-    game = load_pgn_text(pgn_text)
-    if game is None:
-        st.sidebar.error("Could not parse the uploaded PGN. Check that it is a valid PGN file.")
-        return None
-
-    if game.errors:
-        st.sidebar.warning(
-            f"PGN parsed with {len(game.errors)} error(s); "
-            "some moves near the error may be missing."
-        )
-
-    return game
+    if len(games) == 1:
+        return games[0]
+    if len(games) == MAX_IMPORTED_GAMES:
+        area.caption(f"Showing the first {MAX_IMPORTED_GAMES} games in the file.")
+    labels = [_game_label(g, i) for i, g in enumerate(games)]
+    if st.session_state.get("multi_game_choice") not in labels:
+        st.session_state.pop("multi_game_choice", None)
+    choice = area.selectbox(f"{len(games)} games found", labels, key="multi_game_choice")
+    return games[labels.index(choice)]

@@ -156,6 +156,27 @@ pytest tests/
 streamlit run src/ui/app.py
 ```
 
+### Using the app
+
+| Mode | What it does |
+|---|---|
+| **Review** | Load a sample master game, upload a `.pgn`, or paste PGN text (Lichess / Chess.com exports work). Step through the moves: every move gets a quality grade (★ best, ! excellent, ✓ good, ?! inaccuracy, ? mistake, ?? blunder), an explanation built from verified board facts, technique tags and a tip, the engine's best move and line, and the model's strategic plan for the side to move with the tracker's onset ply. Accuracy cards for both players, an evaluation graph, a plan timeline and a clickable move list sit below the board. |
+| **Play** | Play Stockfish (adjustable strength) or a friend on the same device. Live evaluation bar, a review of your last move, the model's reading of *your* plan ("Your plan: K_STORM, active since ply 14") and rule checks for both sides. Take back, flip, resign, download the PGN, or send the game straight to Review. |
+| **Guess the move** | Pick a game and a side, guess each move on the board, then see the master's move, the engine's verdict on both, and why the master's move works. A running score tracks matches. |
+| **About** | The six plans, the model files, honest metrics (measured against rule-engine weak labels) and limitations. |
+
+The sidebar selects the plan model: **History CNN (4-ply)**, **1-ply baseline CNN**, or the **Neural-rule hybrid** (default). A model whose checkpoint is missing is listed as unavailable rather than replaced.
+
+### Optional: Stockfish engine
+
+Engine evaluations, move grades, accuracy and playing against the computer need Stockfish. Everything else works without it, and the app says clearly what is unavailable.
+
+1. Download `stockfish-windows-x86-64-universal.zip` from the official releases page: <https://github.com/official-stockfish/Stockfish/releases>.
+2. Unzip it and place the executable at `stockfish/stockfish.exe` in the project folder (Linux/macOS: `stockfish/stockfish`, or install it on your `PATH`).
+3. Restart the app. The sidebar shows "Engine: Stockfish …" when it is found.
+
+The `stockfish/` folder is git-ignored, so the binary is never committed.
+
 ---
 
 ## Academic Integrity & Compliance Statement

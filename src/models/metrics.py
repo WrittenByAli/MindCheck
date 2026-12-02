@@ -62,11 +62,17 @@ _SYSTEMS: Dict[str, str] = {
 }
 
 _SYSTEM_DISPLAY: Dict[str, str] = {
-    "history_resnet": "MindCheck History ResNet (8-ply)",
-    "single_board": "Single-Board ResNet Baseline (1-ply)",
+    "history_resnet": "MindCheck History CNN",
+    "single_board": "Current-Position CNN Baseline (1-ply)",
     "rule_baseline": "Rule-Only Symbolic Detector",
     "hybrid": "Neural-Rule Hybrid (α=0.70)",
 }
+
+
+def _load_run_metadata(results_csv: Path) -> Dict:
+    """``evaluation_metadata.json`` written next to the results, if present."""
+    path = results_csv.parent / "evaluation_metadata.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 # ── Metric calculations ───────────────────────────────────────────────────────
@@ -223,13 +229,18 @@ def generate_all_metrics(
     y_true = df["true_label"].tolist()
     all_metrics: Dict[str, Dict] = {}
 
+    run_info = _load_run_metadata(results_csv)
+    names = dict(_SYSTEM_DISPLAY)
+    if run_info:
+        names["history_resnet"] += f" ({run_info['history_model']['plies']}-ply)"
+
     for sys_key, pred_col in _SYSTEMS.items():
         if pred_col not in df.columns:
             logger.warning("Column %s not found in results CSV — skipping.", pred_col)
             continue
 
         y_pred = df[pred_col].tolist()
-        display_name = _SYSTEM_DISPLAY[sys_key]
+        display_name = names[sys_key]
         m = compute_metrics(y_true, y_pred)
         all_metrics[sys_key] = m
 
@@ -250,8 +261,14 @@ def generate_all_metrics(
 
     # Save Markdown table
     md_lines = ["# MindCheck Evaluation Metrics\n"]
+    md_lines.append(f"Windows scored: {len(df)}, against adjudicated human labels.\n")
+    if run_info:
+        md_lines.append(
+            f"{run_info['n_excluded']} of {run_info['n_records_in_test_csv']} labelled windows "
+            "were excluded because of training-data overlap.\n"
+        )
     for sys_key, m in all_metrics.items():
-        md_lines.append(_metrics_to_markdown(m, _SYSTEM_DISPLAY[sys_key]))
+        md_lines.append(_metrics_to_markdown(m, names[sys_key]))
     md_path = output_dir / "metrics_report.md"
     md_path.write_text("\n".join(md_lines), encoding="utf-8")
     logger.info("Saved Markdown report → %s", md_path)

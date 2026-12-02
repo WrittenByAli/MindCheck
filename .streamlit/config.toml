@@ -1,0 +1,51 @@
+# MindCheck theme: a dark theme (default) and a light theme. With both sections
+# present Streamlit offers Light / Dark / System in the app's settings menu (⋮).
+# Colours mirror the design tokens in src/ui/style.py; the injected CSS follows the
+# active theme through CSS light-dark(), so both must stay in step. Fonts are loaded
+# by the injected stylesheet (Google Fonts); offline, the system fallbacks are used.
+
+[theme]
+base = "dark"
+primaryColor = "#81b64c"
+backgroundColor = "#181a1f"
+secondaryBackgroundColor = "#2b2f38"
+textColor = "#e8e6e3"
+borderColor = "#363b44"
+baseRadius = "8px"
+showWidgetBorder = true
+font = "Inter, 'Segoe UI', system-ui, sans-serif"
+headingFont = "'Space Grotesk', 'Segoe UI', system-ui, sans-serif"
+codeFont = "'JetBrains Mono', Consolas, ui-monospace, monospace"
+
+[theme.sidebar]
+backgroundColor = "#181a1f"
+secondaryBackgroundColor = "#2b2f38"
+
+[theme.dark]
+primaryColor = "#81b64c"
+backgroundColor = "#181a1f"
+secondaryBackgroundColor = "#2b2f38"
+textColor = "#e8e6e3"
+borderColor = "#363b44"
+
+[theme.dark.sidebar]
+backgroundColor = "#181a1f"
+secondaryBackgroundColor = "#2b2f38"
+textColor = "#e8e6e3"
+borderColor = "#363b44"
+
+[theme.light]
+primaryColor = "#4f7a2c"
+backgroundColor = "#f7f6f2"
+secondaryBackgroundColor = "#eef0ea"
+textColor = "#1c1e22"
+borderColor = "#dcded6"
+
+[theme.light.sidebar]
+backgroundColor = "#f7f6f2"
+secondaryBackgroundColor = "#eef0ea"
+textColor = "#1c1e22"
+borderColor = "#dcded6"
+
+[browser]
+gatherUsageStats = false

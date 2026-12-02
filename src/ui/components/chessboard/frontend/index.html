@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The board draws its own colours: opt out of browser auto-dark and Dark Reader,
+     which otherwise invert the pieces (black pieces turn white) and the squares. -->
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<title>MindCheck board</title>
+<!--
+  MindCheck interactive chessboard - Streamlit custom component frontend.
+  Plain HTML/CSS/JS, no build step, no network requests.
+  Protocol (verified against streamlit 1.64 ComponentInstance):
+    -> parent: {isStreamlitMessage, type:"streamlit:componentReady", apiVersion:1}
+    <- parent: {type:"streamlit:render", args, disabled, theme}
+    -> parent: {isStreamlitMessage, type:"streamlit:setComponentValue", value, dataType:"json"}
+    -> parent: {isStreamlitMessage, type:"streamlit:setFrameHeight", height}
+-->
+<style>
+  :root {
+    --light: #e8edf0;
+    --dark: #8ca2ad;
+    --last: rgba(155, 199, 0, 0.42);
+    --sel: rgba(20, 85, 30, 0.50);
+    --dot: rgba(20, 85, 30, 0.45);
+  }
+  html { color-scheme: dark; forced-color-adjust: none; }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden;
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; }
+  #wrap { padding: 2px; display: flex; align-items: flex-start; gap: 8px; }
+  #evalbar { position: relative; flex: none; width: 28px; border-radius: 5px; overflow: hidden;
+    background: #15161a; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.55); display: none; }
+  #evalbar.on { display: block; }
+  #evalwhite { position: absolute; left: 0; right: 0; background: #eceae5;
+    transition: height 0.45s ease-in-out; }
+  /* Lichess-style gauge: faint ticks every 1/8 of the height and a clearer neutral tick
+     at 0.0 (equal). Grey reads on both the white and the dark part of the bar. */
+  .evaltick { position: absolute; left: 0; right: 0; height: 1px; pointer-events: none;
+    background: rgba(128, 128, 128, 0.45); }
+  #evalbar.none .evaltick { display: none; }
+  #evalmid { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px;
+    background: #8f8f8f; }
+  #evallabel { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px;
+    font-weight: 700; letter-spacing: -0.3px; z-index: 1; }
+  #evalbar.none { background: repeating-linear-gradient(45deg, #8a8a8a 0 6px, #9a9a9a 6px 12px); }
+  #evalbar.none #evalwhite, #evalbar.none #evalmid { display: none; }
+  #evalbar.none #evallabel { top: 50%; transform: translateY(-50%); color: #fff;
+    writing-mode: vertical-rl; margin: 0 auto; font-weight: 600; }
+  #board { position: relative; border-radius: 6px; overflow: hidden;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); touch-action: none; }
+  #squares { position: absolute; inset: 0; display: grid;
+    grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+  .sq { position: relative; }
+  .sq.light { background: var(--light); }
+  .sq.dark { background: var(--dark); }
+  .sq .fill { position: absolute; inset: 0; pointer-events: none; }
+  .sq.last .lastfill { background: var(--last); }
+  .sq.selected .lastfill { background: var(--sel); }
+  .sq.check .checkfill { background: radial-gradient(ellipse at center,
+      rgba(255, 0, 0, 1) 0%, rgba(231, 0, 0, 1) 25%, rgba(169, 0, 0, 0) 89%,
+      rgba(158, 0, 0, 0) 100%); }
+  .sq.target .markfill { background: radial-gradient(var(--dot) 19%, transparent 21%); }
+  .sq.target.occupied .markfill { background: radial-gradient(transparent 0%, transparent 79%,
+      var(--dot) 80%); }
+  .sq.hover .markfill { background: rgba(20, 85, 30, 0.30); }
+  .coord { position: absolute; font-size: 11px; font-weight: 600; pointer-events: none;
+    line-height: 1; }
+  .coord.rank { top: 3px; left: 3px; }
+  .coord.file { bottom: 2px; right: 4px; }
+  .sq.light .coord { color: var(--dark); }
+  .sq.dark .coord { color: var(--light); }
+  #arrows { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+  #pieces { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%;
+    background-size: 100% 100%; will-change: transform;
+    transition: transform 160ms ease-out; }
+  .piece.dragging { transition: none; z-index: 10; transform-origin: center;
+    filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.35)); }
+  .piece.ghost { opacity: 0.3; }
+  .piece.noanim { transition: none; }
+  #board.can-move { cursor: pointer; }
+  #promo { position: absolute; inset: 0; z-index: 20; background: rgba(30, 30, 30, 0.45);
+    display: none; }
+  #promo.open { display: block; }
+  .promo-opt { position: absolute; width: 12.5%; height: 12.5%; border-radius: 50%;
+    background-color: #f2f2f2; background-size: 85% 85%; background-position: center;
+    background-repeat: no-repeat; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); cursor: pointer;
+    transition: background-color 120ms, border-radius 120ms; }
+  .promo-opt:hover { background-color: #f5b041; border-radius: 12%; }
+  #status { position: absolute; right: 6px; top: 6px; z-index: 4; font-size: 11px;
+    background: rgba(0, 0, 0, 0.55); color: #fff; padding: 2px 6px; border-radius: 4px;
+    display: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="evalbar" aria-label="evaluation bar">
+    <div id="evalwhite"></div>
+    <div class="evaltick" style="top:12.5%"></div><div class="evaltick" style="top:25%"></div>
+    <div class="evaltick" style="top:37.5%"></div><div class="evaltick" style="top:62.5%"></div>
+    <div class="evaltick" style="top:75%"></div><div class="evaltick" style="top:87.5%"></div>
+    <div id="evalmid"></div><span id="evallabel"></span>
+  </div>
+  <div id="board" aria-label="chessboard">
+    <div id="squares"></div>
+    <div id="pieces"></div>
+    <svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+    <div id="promo"></div>
+    <div id="status"></div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var FILES = "abcdefgh";
+  var boardEl = document.getElementById("board");
+  var squaresEl = document.getElementById("squares");
+  var piecesEl = document.getElementById("pieces");
+  var arrowsEl = document.getElementById("arrows");
+  var promoEl = document.getElementById("promo");
+
+  var state = {
+    args: null, fen: null, position: {}, moveMap: {}, pieceUrls: {},
+    selected: null, drag: null, pending: null, pendingTimer: null,
+    disabled: false, counter: 0, px: 480, squareEls: {}, pieceEls: {}
+  };
+
+  // ---- Streamlit protocol --------------------------------------------------
+  function post(type, extra) {
+    var msg = { isStreamlitMessage: true, type: type };
+    for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) msg[k] = extra[k]; }
+    window.parent.postMessage(msg, "*");
+  }
+  function setFrameHeight() { post("streamlit:setFrameHeight", { height: state.px + 6 }); }
+  function sendMove(uci) {
+    state.counter += 1;
+    var nonce = Date.now().toString(36) + "-" + state.counter + "-" +
+      Math.random().toString(36).slice(2, 8);
+    post("streamlit:setComponentValue", {
+      value: { uci: uci, fen: state.fen, nonce: nonce }, dataType: "json"
+    });
+  }
+
+  // ---- Geometry ------------------------------------------------------------
+  function flipped() { return state.args && state.args.orientation === "black"; }
+  function sqToColRow(sq) {
+    var f = FILES.indexOf(sq[0]), r = parseInt(sq[1], 10) - 1;
+    return flipped() ? [7 - f, r] : [f, 7 - r];
+  }
+  function colRowToSq(c, r) {
+    if (c < 0 || c > 7 || r < 0 || r > 7) return null;
+    return flipped() ? FILES[7 - c] + (r + 1) : FILES[c] + (8 - r);
+  }
+  function eventSquare(ev) {
+    var rect = boardEl.getBoundingClientRect();
+    var c = Math.floor((ev.clientX - rect.left) / (rect.width / 8));
+    var r = Math.floor((ev.clientY - rect.top) / (rect.height / 8));
+    return colRowToSq(c, r);
+  }
+  function placeTransform(sq) {
+    var cr = sqToColRow(sq);
+    return "translate(" + (cr[0] * 100) + "%," + (cr[1] * 100) + "%)";
+  }
+
+  // ---- FEN / moves ---------------------------------------------------------
+  function parseFen(fen) {
+    var pos = {}, rows = fen.split(" ")[0].split("/");
+    for (var i = 0; i < 8; i++) {
+      var file = 0;
+      for (var j = 0; j < rows[i].length; j++) {
+        var ch = rows[i][j];
+        if (/\d/.test(ch)) { file += parseInt(ch, 10); }
+        else { pos[FILES[file] + (8 - i)] = ch; file += 1; }
+      }
+    }
+    return pos;
+  }
+  function buildMoveMap(list) {
+    var map = {};
+    (list || []).forEach(function (uci) {
+      var from = uci.slice(0, 2), to = uci.slice(2, 4);
+      map[from] = map[from] || {};
+      map[from][to] = map[from][to] || [];
+      map[from][to].push(uci);
+    });
+    return map;
+  }
+  function isOwn(piece) {
+    if (!piece || !state.args) return false;
+    var white = piece === piece.toUpperCase();
+    return (state.args.turn === "w") === white;
+  }
+  function canInteract() {
+    return state.args && state.args.interactive && !state.disabled && !state.pending;
+  }
+  // Candidate moves from->to; also maps "king onto own rook" to the castling move.
+  function candidates(from, to) {
+    var m = state.moveMap[from];
+    if (!m) return [];
+    if (m[to]) return m[to];
+    var p = state.position[from], q = state.position[to];
+    if (p && q && p.toLowerCase() === "k" && q.toLowerCase() === "r" && isOwn(q) &&
+        from[1] === to[1]) {
+      var dest = (FILES.indexOf(to[0]) > FILES.indexOf(from[0]) ? "g" : "c") + from[1];
+      if (m[dest]) return m[dest];
+    }
+    return [];
+  }
+
+  // ---- Rendering -----------------------------------------------------------
+  function buildSquares() {
+    squaresEl.innerHTML = "";
+    state.squareEls = {};
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        var sq = colRowToSq(c, r);
+        var fi = FILES.indexOf(sq[0]), ri = parseInt(sq[1], 10) - 1;
+        var el = document.createElement("div");
+        el.className = "sq " + ((fi + ri) % 2 === 1 ? "light" : "dark");
+        el.dataset.square = sq;
+        el.innerHTML = '<div class="fill hlfill"></div><div class="fill lastfill"></div>' +
+          '<div class="fill checkfill"></div><div class="fill markfill"></div>';
+        if (c === 0) el.insertAdjacentHTML("beforeend", '<span class="coord rank">' + sq[1] + "</span>");
+        if (r === 7) el.insertAdjacentHTML("beforeend", '<span class="coord file">' + sq[0] + "</span>");
+        squaresEl.appendChild(el);
+        state.squareEls[sq] = el;
+      }
+    }
+  }
+  function decorate() {
+    var a = state.args, sel = state.selected;
+    var targets = sel && state.moveMap[sel] ? state.moveMap[sel] : {};
+    Object.keys(state.squareEls).forEach(function (sq) {
+      var el = state.squareEls[sq];
+      el.classList.toggle("last", !!(a.lastMove && (a.lastMove[0] === sq || a.lastMove[1] === sq)));
+      el.classList.toggle("check", a.check === sq);
+      el.classList.toggle("selected", sel === sq);
+      el.classList.toggle("target", !!targets[sq]);
+      el.classList.toggle("occupied", !!state.position[sq]);
+      el.classList.remove("hover");
+      el.querySelector(".hlfill").style.background = (a.highlights && a.highlights[sq]) || "";
+    });
+    boardEl.classList.toggle("can-move", !!canInteract());
+  }
+  function drawArrows() {
+    var html = "";
+    (state.args.arrows || []).forEach(function (ar) {
+      if (ar.from === ar.to) return;
+      var p = sqToColRow(ar.from), q = sqToColRow(ar.to);
+      var x1 = p[0] + 0.5, y1 = p[1] + 0.5, x2 = q[0] + 0.5, y2 = q[1] + 0.5;
+      var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy);
+      var ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      var head = 0.42, hw = 0.24, sw = 0.08;
+      var bx = x2 - ux * head, by = y2 - uy * head;
+      var sx = x1 + ux * 0.2, sy = y1 + uy * 0.2;
+      var pts = [
+        [sx + nx * sw, sy + ny * sw], [bx + nx * sw, by + ny * sw], [bx + nx * hw, by + ny * hw],
+        [x2, y2], [bx - nx * hw, by - ny * hw], [bx - nx * sw, by - ny * sw],
+        [sx - nx * sw, sy - ny * sw]
+      ].map(function (pt) { return pt[0].toFixed(3) + "," + pt[1].toFixed(3); }).join(" ");
+      html += '<polygon points="' + pts + '" fill="' + ar.color + '" fill-opacity="0.8"/>';
+    });
+    arrowsEl.innerHTML = html;
+  }
+  function makePiece(sq, sym) {
+    var el = document.createElement("div");
+    el.className = "piece";
+    el.style.backgroundImage = state.pieceUrls[sym];
+    el.style.transform = placeTransform(sq);
+    el.dataset.square = sq;
+    el.dataset.piece = sym;
+    return el;
+  }
+  function drawPieces(animateFrom) {
+    piecesEl.innerHTML = "";
+    state.pieceEls = {};
+    Object.keys(state.position).forEach(function (sq) {
+      var el = makePiece(sq, state.position[sq]);
+      if (animateFrom && animateFrom.to === sq) {
+        el.classList.add("noanim");
+        el.style.transform = placeTransform(animateFrom.from);
+      }
+      piecesEl.appendChild(el);
+      state.pieceEls[sq] = el;
+    });
+    if (animateFrom && state.pieceEls[animateFrom.to]) {
+      var moving = state.pieceEls[animateFrom.to];
+      void moving.offsetWidth; // force reflow so the transition runs
+      moving.classList.remove("noanim");
+      moving.style.transform = placeTransform(animateFrom.to);
+    }
+  }
+  // Evaluation bar drawn beside the board so it always has the board's exact height.
+  // args.evaluation = {share: White's winning chance % or null, label: "+0.3" | "M4" | ...}.
+  function drawEval() {
+    var ev = state.args.evaluation;
+    var bar = document.getElementById("evalbar");
+    bar.classList.toggle("on", !!ev);
+    if (!ev) return;
+    bar.style.height = state.px + "px";
+    var label = document.getElementById("evallabel");
+    var white = document.getElementById("evalwhite");
+    label.textContent = ev.label;
+    label.style.top = label.style.bottom = "";
+    label.style.color = "";
+    var none = ev.share === null || ev.share === undefined;
+    bar.classList.toggle("none", none);
+    bar.title = none ? ev.label : "Evaluation " + ev.label + " (White " + Math.round(ev.share) + "%)";
+    if (none) return;
+    var whiteAtBottom = !flipped();
+    white.style.top = whiteAtBottom ? "" : "0";
+    white.style.bottom = whiteAtBottom ? "0" : "";
+    white.style.height = ev.share + "%";
+    var whiteAhead = ev.share >= 50;
+    label.style[whiteAhead === whiteAtBottom ? "bottom" : "top"] = "4px";
+    label.style.color = whiteAhead ? "#15161a" : "#eceae5";
+  }
+  function layout() {
+    var a = state.args;
+    var barSpace = a.evaluation ? 36 : 0;  // bar width 28 + flex gap 8
+    var avail = Math.max(160, (window.innerWidth || a.size) - 6 - barSpace);
+    // On short screens keep the move controls in view: leave room for the page header
+    // above the board and the buttons below it (never smaller than 400 px).
+    var tall = a.size;
+    try { tall = Math.max(400, window.parent.innerHeight - 300); } catch (e) { /* cross-origin */ }
+    state.px = Math.floor(Math.min(a.size, avail, tall) / 8) * 8;
+    boardEl.style.width = state.px + "px";
+    boardEl.style.height = state.px + "px";
+    drawEval();
+    var fs = Math.max(9, Math.round(state.px / 44));
+    document.querySelectorAll(".coord").forEach(function (c) { c.style.fontSize = fs + "px"; });
+    setFrameHeight();
+  }
+
+  function onRender(args, disabled) {
+    var prevFen = state.fen, prevOrientation = state.args && state.args.orientation;
+    var prevPos = state.position, hadPending = state.pending;
+    state.args = args;
+    state.disabled = !!disabled;
+    if (state.pendingTimer) { clearTimeout(state.pendingTimer); state.pendingTimer = null; }
+    state.pending = null;
+    if (!Object.keys(state.pieceUrls).length || prevFen === null) {
+      Object.keys(args.pieces || {}).forEach(function (s) {
+        state.pieceUrls[s] = 'url("data:image/svg+xml;charset=utf-8,' +
+          encodeURIComponent(args.pieces[s]) + '")';
+      });
+    }
+    if (prevOrientation !== args.orientation || !squaresEl.children.length) buildSquares();
+    state.fen = args.fen;
+    state.position = parseFen(args.fen);
+    state.moveMap = buildMoveMap(args.legalMoves);
+    if (prevFen !== args.fen) { state.selected = null; closePromo(); }
+    if (state.selected && !state.moveMap[state.selected]) state.selected = null;
+
+    // Animate the last move when the position advanced (but not after a drag-drop,
+    // where the piece is already on its destination).
+    var anim = null;
+    var lm = args.lastMove;
+    if (prevFen && prevFen !== args.fen && lm && prevPos[lm[0]] && state.position[lm[1]] &&
+        !(hadPending && hadPending.dropped) && prevOrientation === args.orientation) {
+      anim = { from: lm[0], to: lm[1] };
+    }
+    layout();
+    drawPieces(anim);
+    decorate();
+    drawArrows();
+  }
+
+  // ---- Interaction ---------------------------------------------------------
+  function select(sq) { state.selected = sq; decorate(); }
+  function deselect() { state.selected = null; decorate(); }
+
+  function commit(uci, dropped) {
+    var from = uci.slice(0, 2), to = uci.slice(2, 4);
+    // Show the move optimistically until Python re-renders; revert if it never does.
+    var el = state.pieceEls[from];
+    if (el) {
+      if (state.pieceEls[to] && state.pieceEls[to] !== el) state.pieceEls[to].style.display = "none";
+      el.classList.remove("dragging", "ghost");
+      if (dropped) el.classList.add("noanim");
+      el.style.transform = placeTransform(to);
+    }
+    state.selected = null;
+    state.pending = { uci: uci, dropped: !!dropped };
+    decorate();
+    state.pendingTimer = setTimeout(function () {
+      state.pending = null;
+      state.pendingTimer = null;
+      drawPieces(null);
+      decorate();
+    }, 2500);
+    sendMove(uci);
+  }
+
+  function tryMove(from, to, dropped) {
+    var cands = candidates(from, to);
+    if (!cands.length) return false;
+    if (cands.length === 1) { commit(cands[0], dropped); return true; }
+    openPromo(from, cands[0].slice(2, 4), cands, dropped);
+    return true;
+  }
+
+  function openPromo(from, to, cands, dropped) {
+    var white = state.args.turn === "w";
+    var cr = sqToColRow(to);
+    var downward = cr[1] === 0;
+    promoEl.innerHTML = "";
+    ["q", "n", "r", "b"].forEach(function (p, i) {
+      var uci = from + to + p;
+      if (cands.indexOf(uci) < 0) return;
+      var opt = document.createElement("div");
+      opt.className = "promo-opt";
+      opt.title = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" }[p];
+      opt.dataset.uci = uci;
+      opt.style.backgroundImage = state.pieceUrls[white ? p.toUpperCase() : p];
+      var row = downward ? cr[1] + i : cr[1] - i;
+      opt.style.transform = "translate(" + (cr[0] * 100) + "%," + (row * 100) + "%)";
+      promoEl.appendChild(opt);
+    });
+    promoEl.dataset.dropped = dropped ? "1" : "";
+    promoEl.classList.add("open");
+    var el = state.pieceEls[from];
+    if (el) { el.classList.remove("dragging", "ghost"); el.style.transform = placeTransform(from); }
+  }
+  function closePromo() { promoEl.classList.remove("open"); promoEl.innerHTML = ""; }
+
+  promoEl.addEventListener("pointerdown", function (ev) {
+    ev.stopPropagation();
+    ev.preventDefault();
+    var t = ev.target;
+    var uci = t && t.dataset ? t.dataset.uci : null;
+    var dropped = promoEl.dataset.dropped === "1";
+    closePromo();
+    if (uci) commit(uci, dropped); else deselect();
+  });
+
+  boardEl.addEventListener("pointerdown", function (ev) {
+    if (!canInteract() || ev.button > 0) return;
+    var sq = eventSquare(ev);
+    if (!sq) return;
+    ev.preventDefault();
+    var sel = state.selected;
+    if (sel && sel !== sq && candidates(sel, sq).length) { tryMove(sel, sq, false); return; }
+    if (state.moveMap[sq]) {
+      var wasSelected = sel === sq;
+      select(sq);
+      var rect = boardEl.getBoundingClientRect();
+      state.drag = { from: sq, startX: ev.clientX, startY: ev.clientY, active: false,
+        wasSelected: wasSelected, rect: rect, el: state.pieceEls[sq], pointerId: ev.pointerId };
+      try { boardEl.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      return;
+    }
+    deselect();
+  });
+
+  boardEl.addEventListener("pointermove", function (ev) {
+    var d = state.drag;
+    if (!d || !d.el) return;
+    var dx = ev.clientX - d.startX, dy = ev.clientY - d.startY;
+    if (!d.active && Math.sqrt(dx * dx + dy * dy) < 4) return;
+    d.active = true;
+    var sqPx = d.rect.width / 8;
+    var x = ev.clientX - d.rect.left - sqPx / 2, y = ev.clientY - d.rect.top - sqPx / 2;
+    d.el.classList.add("dragging");
+    d.el.style.transform = "translate(" + x + "px," + y + "px) scale(1.08)";
+    var over = eventSquare(ev);
+    Object.keys(state.squareEls).forEach(function (s) {
+      state.squareEls[s].classList.toggle("hover", s === over && s !== d.from);
+    });
+  });
+
+  function endDrag(ev, cancelled) {
+    var d = state.drag;
+    if (!d) return;
+    state.drag = null;
+    try { boardEl.releasePointerCapture(d.pointerId); } catch (e) { /* ignore */ }
+    if (d.active) {
+      var to = cancelled ? null : eventSquare(ev);
+      if (to && to !== d.from && tryMove(d.from, to, true)) return;
+      if (d.el) { d.el.classList.remove("dragging"); d.el.style.transform = placeTransform(d.from); }
+      decorate();
+    } else if (d.wasSelected) {
+      deselect(); // clicking the selected piece again toggles it off
+    }
+  }
+  boardEl.addEventListener("pointerup", function (ev) { endDrag(ev, false); });
+  boardEl.addEventListener("pointercancel", function (ev) { endDrag(ev, true); });
+  boardEl.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") { closePromo(); deselect(); }
+  });
+
+  window.addEventListener("resize", function () {
+    if (!state.args) return;
+    var before = state.px;
+    layout();
+    if (before !== state.px) { drawPieces(null); decorate(); }
+  });
+
+  window.addEventListener("message", function (ev) {
+    var data = ev.data;
+    if (!data || data.type !== "streamlit:render" || !data.args) return;
+    // Paint the frame in the app's background colour: a frame whose colour scheme
+    // differs from the page gets an opaque default backdrop otherwise.
+    if (data.theme && data.theme.backgroundColor) {
+      document.documentElement.style.background = data.theme.backgroundColor;
+    }
+    onRender(data.args, data.disabled);
+  });
+
+  // Test hook for automated browser checks (read-only snapshot of state).
+  window.__mindcheckBoard = {
+    snapshot: function () {
+      return { fen: state.fen, selected: state.selected, pending: state.pending,
+        orientation: state.args && state.args.orientation, px: state.px,
+        targets: state.selected && state.moveMap[state.selected] ?
+          Object.keys(state.moveMap[state.selected]) : [] };
+    }
+  };
+
+  post("streamlit:componentReady", { apiVersion: 1 });
+})();
+</script>
+</body>
+</html>

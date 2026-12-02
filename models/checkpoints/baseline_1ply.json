@@ -1,0 +1,22 @@
+{
+  "variant": "D_random_balance_1ply",
+  "seed": 999,
+  "keep_channels": 14,
+  "config": {
+    "keep": 14,
+    "mirror": true,
+    "dropout": 0.3,
+    "weight_decay": 0.001,
+    "balance": "random"
+  },
+  "selected_by": "validation bias-adjusted held-out-fold macro-F1",
+  "labels": "rule-engine weak labels; not trained on human annotation",
+  "logit_bias": {
+    "K_STORM": -0.5,
+    "Q_EXP": -0.25,
+    "OUTPOST": 0.75,
+    "ROOK_FILE": -0.25,
+    "CHAIN_UNDERMINE": -1.0,
+    "NO_PLAN": 1.25
+  }
+}

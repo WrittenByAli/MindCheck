@@ -127,6 +127,10 @@ reported a G1 pass.
   4 come from games whose exact moves also appear in training under another game ID, and 22 have
   the exact same 4-ply model input in training (3 are in both groups). The sheets themselves are
   unchanged, and the labels were blank when this was checked.
+- **Update (2026-11-30):** a rescan of the 8-ply-history inputs found one more window with the
+  same 4-ply input as a trained row (`winwinlooselose_Keanu_Greaves_2025.11.01_-#17`). It was
+  added to the exclusion list under the same rule, so the list now has **24** windows. Of the 250
+  sampled, 246 have adjudicated labels, which leaves **222** to score.
 - **Expect lower scores than the filtered numbers.** The annotation windows were sampled without
   the confidence filter, from ply 15 on and balanced across game phases, so the all-position
   results are the closer guide. They are not a prediction: human labels may differ from the rule
