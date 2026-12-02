@@ -100,7 +100,7 @@ MODEL_SPECS: Dict[str, ModelSpec] = {
         extra_checkpoints=_V4_CHECKPOINTS[1:],
         fuse_rules=True,
         description=(
-            "Three History CNNs trained on corrected side-to-move labels and ~34% more "
+            "Three History CNNs trained on corrected side-to-move labels and ~54% more "
             "games (seeds 42/123/999), averaged, then blended 70/30 with the rule scores "
             "for the side to move. See docs/V4_PROTOCOL.md."
         ),
