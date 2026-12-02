@@ -1,0 +1,54 @@
+{
+  "variant": "S3_stm_no_ties",
+  "seed": 42,
+  "trained_on_sample": {
+    "n": 24000,
+    "accuracy": 0.787,
+    "macro_f1": 0.7828060281171418,
+    "recall": {
+      "K_STORM": 0.86525,
+      "Q_EXP": 0.833,
+      "OUTPOST": 0.83775,
+      "ROOK_FILE": 0.873,
+      "CHAIN_UNDERMINE": 0.80125,
+      "NO_PLAN": 0.51175
+    }
+  },
+  "train_natural_sample": {
+    "n": 40001,
+    "accuracy": 0.6096847578810529,
+    "macro_f1": 0.49959516393080355,
+    "recall": {
+      "K_STORM": 0.8680555555555556,
+      "Q_EXP": 0.82875,
+      "OUTPOST": 0.8473225404732254,
+      "ROOK_FILE": 0.8696864111498258,
+      "CHAIN_UNDERMINE": 0.7928571428571428,
+      "NO_PLAN": 0.52190143498065
+    }
+  },
+  "val_sample": {
+    "n": 40000,
+    "accuracy": 0.581,
+    "macro_f1": 0.47396235672511766,
+    "recall": {
+      "K_STORM": 0.8120873539867953,
+      "Q_EXP": 0.8196773173046504,
+      "OUTPOST": 0.8306733167082294,
+      "ROOK_FILE": 0.8630434782608696,
+      "CHAIN_UNDERMINE": 0.6428571428571429,
+      "NO_PLAN": 0.49129719728637017
+    }
+  },
+  "recall_gap_trained_on_minus_val": {
+    "K_STORM": 0.05316264601320464,
+    "Q_EXP": 0.01332268269534953,
+    "OUTPOST": 0.00707668329177058,
+    "ROOK_FILE": 0.00995652173913042,
+    "CHAIN_UNDERMINE": 0.1583928571428571,
+    "NO_PLAN": 0.02045280271362987
+  },
+  "mean_recall_gap": 0.04372736559932369,
+  "macro_f1_gap_natural": 0.025632807205685892,
+  "accuracy_gap_natural": 0.028684757881052958
+}

@@ -1,0 +1,51 @@
+{
+  "version": "v4 candidate (more data + ensemble)",
+  "variant": "S3_stm_no_ties",
+  "seed": 42,
+  "predictor_used_for_gates": "ensemble",
+  "class_names": [
+    "K_STORM",
+    "Q_EXP",
+    "OUTPOST",
+    "ROOK_FILE",
+    "CHAIN_UNDERMINE",
+    "NO_PLAN"
+  ],
+  "logit_bias": {
+    "K_STORM": -0.75,
+    "Q_EXP": 0.0,
+    "OUTPOST": 0.5,
+    "ROOK_FILE": -0.5,
+    "CHAIN_UNDERMINE": -1.0,
+    "NO_PLAN": 1.75
+  },
+  "labels": "rule-engine weak labels (side_to_move_v2); not human annotation",
+  "gates": {
+    "A": {
+      "passed": true
+    },
+    "B": {
+      "passed": false,
+      "failed_seeds": [
+        42,
+        123,
+        999
+      ]
+    },
+    "C": {
+      "passed": false
+    },
+    "D": {
+      "passed": true,
+      "abs_diff": {
+        "42": 0.001489618914464863,
+        "123": 0.0024208332895765405,
+        "999": 0.00012278677404448102
+      }
+    },
+    "E": {
+      "passed": true
+    }
+  },
+  "protocol": "docs/V4_PROTOCOL.md"
+}
