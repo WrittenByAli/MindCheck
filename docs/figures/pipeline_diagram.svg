@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 920" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 940" font-family="Segoe UI, Arial, sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
     </marker>
   </defs>
-  <rect x="0" y="0" width="1360" height="920" fill="#ffffff"/>
+  <rect x="0" y="0" width="1360" height="940" fill="#ffffff"/>
 
   <text x="24" y="34" font-size="20" font-weight="700" fill="#1a1a1a">Training (offline). extract_windows() and the weak labeler each replay the parsed game independently.</text>
 
@@ -24,39 +24,42 @@
     <text x="364" y="215" text-anchor="middle" font-weight="600">extract_windows()</text>
     <text x="364" y="234" text-anchor="middle" fill="#555">up to 8 boards, ply &#8805; 12</text>
 
-    <rect x="560" y="190" width="250" height="80" rx="8" fill="#fff4e5" stroke="#c97a16" stroke-width="1.5"/>
-    <text x="685" y="214" text-anchor="middle" font-weight="600">RetrospectiveWeakLabeler</text>
-    <text x="685" y="233" text-anchor="middle" fill="#555">aggregates ply t .. t+8</text>
-    <text x="685" y="249" text-anchor="middle" fill="#555" font-style="italic">&#8594; label + status (quiet/tie/plan)</text>
-    <text x="685" y="263" text-anchor="middle" fill="#555" font-style="italic">fixed to the mover's own colour</text>
+    <!-- labeler and its rule engine sit side by side, engine feeds labeler left-to-right -->
+    <rect x="504" y="190" width="250" height="90" rx="8" fill="#fff4e5" stroke="#c97a16" stroke-width="1.5"/>
+    <text x="629" y="214" text-anchor="middle" font-weight="600">RetrospectiveWeakLabeler</text>
+    <text x="629" y="233" text-anchor="middle" fill="#555">aggregates ply t .. t+8</text>
+    <text x="629" y="249" text-anchor="middle" fill="#555" font-style="italic">&#8594; label + status (quiet/tie/plan)</text>
+    <text x="629" y="263" text-anchor="middle" fill="#555" font-style="italic">fixed to the mover's own colour</text>
+
+    <rect x="794" y="190" width="250" height="90" rx="8" fill="#fdeaea" stroke="#b5392f" stroke-width="1.5"/>
+    <text x="919" y="214" text-anchor="middle" font-weight="600">SymbolicRuleEngine</text>
+    <text x="919" y="233" text-anchor="middle" fill="#555">+ ChessFactExtractor</text>
+    <text x="919" y="249" text-anchor="middle" fill="#555" font-style="italic">bitboard facts &#8594; 5 plan scores,</text>
+    <text x="919" y="263" text-anchor="middle" fill="#555" font-style="italic">both colours, called once per ply</text>
 
     <rect x="254" y="300" width="220" height="80" rx="8" fill="#e8f7ee" stroke="#2f9e57" stroke-width="1.5"/>
     <text x="364" y="326" text-anchor="middle" font-weight="600">ChessTensorEncoder</text>
     <text x="364" y="345" text-anchor="middle" fill="#555">(112,8,8), attacker view</text>
     <text x="364" y="361" text-anchor="middle" fill="#555">mirrored if Black to move</text>
-
-    <rect x="560" y="300" width="250" height="80" rx="8" fill="#fdeaea" stroke="#b5392f" stroke-width="1.5"/>
-    <text x="685" y="326" text-anchor="middle" font-weight="600">SymbolicRuleEngine</text>
-    <text x="685" y="345" text-anchor="middle" fill="#555">+ ChessFactExtractor</text>
-    <text x="685" y="361" text-anchor="middle" fill="#555" font-style="italic">bitboard facts &#8594; 5 plan scores,</text>
-    <text x="685" y="375" text-anchor="middle" fill="#555" font-style="italic">both colours, called once per ply</text>
   </g>
 
-  <rect x="320" y="430" width="280" height="70" rx="8" fill="#e8f7ee" stroke="#2f9e57" stroke-width="1.5"/>
-  <text x="460" y="458" text-anchor="middle" font-weight="600" font-size="15">HistoryChessResNet</text>
-  <text x="460" y="478" text-anchor="middle" fill="#555" font-size="15">training loop (Sec. 4.3)</text>
+  <rect x="360" y="430" width="280" height="70" rx="8" fill="#e8f7ee" stroke="#2f9e57" stroke-width="1.5"/>
+  <text x="500" y="458" text-anchor="middle" font-weight="600" font-size="15">HistoryChessResNet</text>
+  <text x="500" y="478" text-anchor="middle" fill="#555" font-size="15">training loop (Sec. 4.3)</text>
 
   <!-- Training arrows -->
   <path d="M214,90 H254" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M359,120 V165" stroke="#333" stroke-width="1.5" fill="none"/>
   <path d="M359,165 H364 V190" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M359,165 H685 V190" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M359,165 H629 V190" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M364,250 V300" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M685,300 V270" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M364,380 V412 H460 V430" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M685,380 V412 H460 V430" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <!-- engine -> labeler: per-ply scores feed the aggregation, drawn left, from the engine's own box -->
+  <path d="M794,235 H754" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <!-- each branch's OWN output goes to training: encoder's tensor, labeler's label (not the engine's) -->
+  <path d="M364,380 V410 H500 V430" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M629,280 V410 H500 V430" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <text x="364" y="400" font-size="13" fill="#555" text-anchor="middle">tensor</text>
-  <text x="685" y="400" font-size="13" fill="#555" text-anchor="middle">label + class weight</text>
+  <text x="629" y="400" font-size="13" fill="#555" text-anchor="middle">label + class weight</text>
 
   <!-- divider -->
   <line x1="0" y1="530" x2="1360" y2="530" stroke="#ccc" stroke-width="1" stroke-dasharray="6,6"/>
@@ -75,12 +78,14 @@
     <rect x="534" y="600" width="260" height="90" rx="8" fill="#e8f7ee" stroke="#2f9e57" stroke-width="1.5"/>
     <text x="664" y="624" text-anchor="middle" font-weight="600">Ensemble of DeployableModel</text>
     <text x="664" y="643" text-anchor="middle" fill="#555">3 seeds, mean of (backbone + bias)</text>
-    <text x="664" y="659" text-anchor="middle" fill="#555" font-style="italic">bias is added inside each model</text>
+    <text x="664" y="659" text-anchor="middle" fill="#555" font-style="italic">logits, each model's own bias included</text>
     <text x="664" y="675" text-anchor="middle" fill="#555" font-style="italic">newest 4 of 8 boards used</text>
 
-    <rect x="834" y="600" width="240" height="60" rx="8" fill="#e8f7ee" stroke="#2f9e57" stroke-width="1.5"/>
-    <text x="954" y="625" text-anchor="middle" font-weight="600">Calibration</text>
-    <text x="954" y="644" text-anchor="middle" fill="#555">T=1.2 scale &#8594; softmax</text>
+    <rect x="834" y="600" width="240" height="90" rx="8" fill="#e8f7ee" stroke="#2f9e57" stroke-width="1.5"/>
+    <text x="954" y="624" text-anchor="middle" font-weight="600">Calibration</text>
+    <text x="954" y="643" text-anchor="middle" fill="#555">scales the ensemble's logits</text>
+    <text x="954" y="659" text-anchor="middle" fill="#555" font-style="italic">(T=1.2), then softmax</text>
+    <text x="954" y="675" text-anchor="middle" fill="#555" font-style="italic">&#8594; calibrated neural probabilities</text>
 
     <rect x="1094" y="600" width="240" height="90" rx="8" fill="#fdeaea" stroke="#b5392f" stroke-width="1.5"/>
     <text x="1214" y="624" text-anchor="middle" font-weight="600">SymbolicRuleEngine</text>
@@ -88,45 +93,50 @@
     <text x="1214" y="659" text-anchor="middle" fill="#555" font-style="italic">no look-ahead here</text>
     <text x="1214" y="675" text-anchor="middle" fill="#555" font-style="italic">reads board history directly</text>
 
-    <rect x="834" y="740" width="240" height="60" rx="8" fill="#f3e9fb" stroke="#7c3aed" stroke-width="1.5"/>
-    <text x="954" y="765" text-anchor="middle" font-weight="600">HybridFusionEngine</text>
-    <text x="954" y="784" text-anchor="middle" fill="#555">70% neural / 30% rule, abstain gate</text>
+    <rect x="834" y="750" width="240" height="80" rx="8" fill="#f3e9fb" stroke="#7c3aed" stroke-width="1.5"/>
+    <text x="954" y="774" text-anchor="middle" font-weight="600">HybridFusionEngine</text>
+    <text x="954" y="792" text-anchor="middle" fill="#555">70% calibrated neural probs /</text>
+    <text x="954" y="807" text-anchor="middle" fill="#555">30% rule scores; abstain gate</text>
 
-    <rect x="554" y="740" width="240" height="60" rx="8" fill="#f3e9fb" stroke="#7c3aed" stroke-width="1.5"/>
-    <text x="674" y="765" text-anchor="middle" font-weight="600">TemporalPlanTracker</text>
-    <text x="674" y="784" text-anchor="middle" fill="#555">2-ply activate, 3-ply decay</text>
+    <rect x="554" y="750" width="240" height="80" rx="8" fill="#f3e9fb" stroke="#7c3aed" stroke-width="1.5"/>
+    <text x="674" y="774" text-anchor="middle" font-weight="600">TemporalPlanTracker</text>
+    <text x="674" y="792" text-anchor="middle" fill="#555">2 consistent plies to activate,</text>
+    <text x="674" y="807" text-anchor="middle" fill="#555">3 ambiguous plies to decay</text>
 
-    <rect x="294" y="740" width="220" height="60" rx="8" fill="#f3e9fb" stroke="#7c3aed" stroke-width="1.5"/>
-    <text x="404" y="765" text-anchor="middle" font-weight="600">Explanation Generator</text>
-    <text x="404" y="784" text-anchor="middle" fill="#555">fixed templates, verified facts</text>
+    <rect x="294" y="750" width="220" height="80" rx="8" fill="#f3e9fb" stroke="#7c3aed" stroke-width="1.5"/>
+    <text x="404" y="774" text-anchor="middle" font-weight="600">Explanation Generator</text>
+    <text x="404" y="792" text-anchor="middle" fill="#555">fixed templates,</text>
+    <text x="404" y="807" text-anchor="middle" fill="#555">verified facts only</text>
 
-    <rect x="24" y="740" width="230" height="60" rx="8" fill="#fff7e0" stroke="#c97a16" stroke-width="1.5"/>
-    <text x="139" y="765" text-anchor="middle" font-weight="600">Streamlit UI</text>
-    <text x="139" y="784" text-anchor="middle" fill="#555">Review / Play / Guess / About</text>
+    <rect x="24" y="750" width="230" height="80" rx="8" fill="#fff7e0" stroke="#c97a16" stroke-width="1.5"/>
+    <text x="139" y="774" text-anchor="middle" font-weight="600">Streamlit UI</text>
+    <text x="139" y="792" text-anchor="middle" fill="#555">Review / Play / Guess /</text>
+    <text x="139" y="807" text-anchor="middle" fill="#555">About</text>
   </g>
 
   <!-- Inference arrows -->
   <path d="M234,630 H274" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M494,630 H534" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
   <path d="M794,630 H834" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M954,660 V740" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M954,690 V750" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
 
-  <!-- board history branches straight down into the live rule engine (bypasses the model entirely) -->
-  <path d="M129,660 V715 H1180 V600" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <text x="640" y="712" font-size="13" fill="#555" text-anchor="middle">board history is also read directly by the rule engine</text>
+  <!-- board history -> rule engine (its own corridor, y=705) -->
+  <path d="M129,660 V705 H1180 V600" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <text x="600" y="702" font-size="13" fill="#555" text-anchor="middle">board history, read directly</text>
 
-  <!-- rule engine's score feeds fusion -->
-  <path d="M1250,690 V715 H1074 V740" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <!-- rule engine -> fusion (its own separate corridor, y=725, offset so the two lines never overlap) -->
+  <path d="M1250,690 V725 H1074 V750" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <text x="1160" y="722" font-size="13" fill="#555" text-anchor="middle">rule scores</text>
 
-  <path d="M834,770 H794" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M554,770 H514" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
-  <path d="M294,770 H254" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M834,790 H794" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M554,790 H514" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
+  <path d="M294,790 H254" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" fill="none"/>
 
   <!-- trained weights -->
-  <path d="M460,500 V515 H664 V600" stroke="#999" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrow)" fill="none"/>
-  <text x="470" y="513" font-size="13" fill="#777">trained weights (x3 seeds) load into</text>
+  <path d="M500,500 V515 H664 V600" stroke="#999" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrow)" fill="none"/>
+  <text x="510" y="513" font-size="13" fill="#777">trained weights (x3 seeds) load into</text>
 
-  <text x="24" y="850" font-size="13" fill="#777">Figure 1. MindCheck end-to-end pipeline. extract_windows() and the weak labeler both replay the parsed game independently (neither</text>
-  <text x="24" y="868" font-size="13" fill="#777">feeds the other); the rule engine's per-ply scores feed the labeler's aggregation. The rule engine is reused for two different computations:</text>
-  <text x="24" y="886" font-size="13" fill="#777">label generation with look-ahead (top) and live evidence without look-ahead (bottom) &#8212; see Section 7 for the bug this distinction caused.</text>
+  <text x="24" y="870" font-size="13" fill="#777">Figure 1. MindCheck end-to-end pipeline. extract_windows() and the weak labeler both replay the parsed game independently (neither</text>
+  <text x="24" y="888" font-size="13" fill="#777">feeds the other); the rule engine's per-ply scores feed the labeler, and only the labeler's own output reaches training. The rule engine is</text>
+  <text x="24" y="906" font-size="13" fill="#777">reused for two different computations: label generation with look-ahead (top) and live evidence without look-ahead (bottom) &#8212; Section 7.</text>
 </svg>
