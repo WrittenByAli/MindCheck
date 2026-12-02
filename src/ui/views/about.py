@@ -21,7 +21,8 @@ __all__ = ["render_about", "load_metrics", "PLAN_DESCRIPTIONS"]
 
 _ROOT = Path(__file__).resolve().parents[3]
 METRIC_FILES = {
-    "final": _ROOT / "models" / "checkpoints" / "mindcheck_final.json",
+    "final": _ROOT / "models" / "checkpoints" / "mindcheck_v4_ensemble.json",
+    "legacy_v1": _ROOT / "models" / "checkpoints" / "mindcheck_final.json",
     "baseline": _ROOT / "models" / "checkpoints" / "baseline_1ply.json",
     "ablation": _ROOT / "experiments" / "ablation_80k_1ply_vs_4ply.json",
 }
@@ -68,6 +69,10 @@ _LIMITATIONS = (
     "Trained on rule-engine weak labels from Lichess Elite games; agreement with human "
     "strategic judgement is not established.",
     "CHAIN_UNDERMINE is rare in the data and recognised poorly (low F1).",
+    "The default model (v4, a 3-seed ensemble) failed a preset check requiring every "
+    "training seed to stay within a fixed train/validation gap, and was adopted anyway "
+    "because it still generalises closely to brand-new games (see docs/V4_PROTOCOL.md). "
+    "A legacy v1 model is kept selectable for comparison.",
     "The model reads the plan of the side to move only; the opponent's plan is read on "
     "their turn. Plans rarely appear in the first few opening moves.",
     "Explanations describe verified facts (attacks, pins, files, outposts); they never "
@@ -135,8 +140,9 @@ def _render_files() -> None:
             if avail[key]
             else "<span class='missing'>MISSING</span>"
         )
+        names = ", ".join(p.name for p in spec.all_checkpoints)
         rows.append(
-            f"<div class='row'><span><span class='mc-mono'>{esc(spec.checkpoint.name)}</span> "
+            f"<div class='row'><span><span class='mc-mono'>{esc(names)}</span> "
             f"· {esc(spec.label)}</span>{status}</div>"
         )
     sf = find_engine_binary()
@@ -200,6 +206,11 @@ def _render_metrics() -> None:
         one = hf.get("1-ply", {}).get(seed)
         four = hf.get("4-ply", {}).get(seed)
         _section("Does history help? (same data, same seed, macro-F1 on all positions)")
+        st.caption(
+            "From the original either-colour-label models, before the side-to-move fix. "
+            "History also beat a 1-ply baseline on the corrected labels (docs/V3_PROTOCOL.md, "
+            "docs/V4_PROTOCOL.md), by a different margin not directly comparable to this figure."
+        )
         a1, a2 = st.columns(2)
         a1.metric("1-ply baseline", _pct(one))
         a2.metric(

@@ -1,0 +1,32 @@
+{
+  "variant": "S3_stm_no_ties (3-seed ensemble)",
+  "seed": "42, 123, 999 (averaged)",
+  "labels": "rule-engine weak labels (side_to_move_v2); not human annotation",
+  "known_limitations": [
+    "CHAIN_UNDERMINE",
+    "failed the preset per-seed overfitting gap check (docs/V4_PROTOCOL.md gate B)"
+  ],
+  "holdout_full_closest_to_live_use": {
+    "bias_macro_f1": 0.6210363705321065,
+    "bias_accuracy": 0.8293033128907872,
+    "bias_per_class_f1": {
+      "K_STORM": 0.59082476351893,
+      "Q_EXP": 0.6591870991807866,
+      "OUTPOST": 0.7564890178808493,
+      "ROOK_FILE": 0.5718642775447961,
+      "CHAIN_UNDERMINE": 0.25835755813953487,
+      "NO_PLAN": 0.8894955069277419
+    }
+  },
+  "holdout_filtered": {
+    "bias_macro_f1": 0.7415366812604783,
+    "bias_accuracy": 0.936316637117839
+  },
+  "holdout_sizes": {
+    "full": {
+      "games": 6000,
+      "windows": 467326
+    }
+  },
+  "protocol": "docs/V4_PROTOCOL.md"
+}

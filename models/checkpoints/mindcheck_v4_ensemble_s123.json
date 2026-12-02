@@ -1,0 +1,25 @@
+{
+  "version": "v4 ensemble member",
+  "variant": "S3_stm_no_ties",
+  "seed": 123,
+  "keep_channels": 56,
+  "class_names": [
+    "K_STORM",
+    "Q_EXP",
+    "OUTPOST",
+    "ROOK_FILE",
+    "CHAIN_UNDERMINE",
+    "NO_PLAN"
+  ],
+  "logit_bias": {
+    "K_STORM": -0.7083333333333333,
+    "Q_EXP": 0.04166666666666674,
+    "OUTPOST": 0.04166666666666674,
+    "ROOK_FILE": -0.20833333333333326,
+    "CHAIN_UNDERMINE": -0.9583333333333333,
+    "NO_PLAN": 1.7916666666666667
+  },
+  "labels": "rule-engine weak labels (side_to_move_v2); not human annotation",
+  "protocol": "docs/V4_PROTOCOL.md",
+  "note": "One member of a 3-seed averaged ensemble; see mindcheck_v4_ensemble.json."
+}

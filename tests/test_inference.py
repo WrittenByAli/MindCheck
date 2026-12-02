@@ -6,7 +6,13 @@ import pytest
 import torch
 
 from src.models.export import export_to_onnx, export_to_torchscript, verify_onnx_matches
-from src.models.inference import DeployableModel, load_deployable, save_deployable
+from src.models.inference import (
+    DeployableModel,
+    EnsembleDeployableModel,
+    load_deployable,
+    load_ensemble,
+    save_deployable,
+)
 
 BIAS = [-1.5, -0.5, 1.25, -0.25, -1.25, 2.25]
 
@@ -66,6 +72,51 @@ def test_load_rejects_other_checkpoints(tmp_path):
     torch.save({"model_state_dict": {}}, tmp_path / "other.pt")
     with pytest.raises(ValueError):
         load_deployable(tmp_path / "other.pt")
+
+
+def _member(seed: int) -> DeployableModel:
+    torch.manual_seed(seed)
+    return DeployableModel(keep=56, bias=[v + seed * 0.01 for v in BIAS]).eval()
+
+
+def test_ensemble_equals_the_mean_of_its_members_own_biased_logits():
+    members = [_member(0), _member(1), _member(2)]
+    ensemble = EnsembleDeployableModel(members).eval()
+    x = torch.randn(4, 112, 8, 8)
+    with torch.no_grad():
+        expected = torch.stack([m(x) for m in members], dim=0).mean(dim=0)
+        assert torch.allclose(ensemble(x), expected)
+    assert not ensemble.training
+
+
+def test_ensemble_predict_proba_sums_to_one():
+    ensemble = EnsembleDeployableModel([_member(0), _member(1)])
+    probs = ensemble.predict_proba(torch.randn(3, 112, 8, 8))
+    assert torch.allclose(probs.sum(-1), torch.ones(3))
+
+
+def test_ensemble_rejects_an_empty_member_list():
+    with pytest.raises(ValueError):
+        EnsembleDeployableModel([])
+
+
+def test_load_ensemble_round_trips_through_save_deployable(tmp_path):
+    members = [_member(0), _member(1), _member(2)]
+    paths = [save_deployable(m, tmp_path / f"m{i}.pt") for i, m in enumerate(members)]
+    ensemble = load_ensemble(paths)
+    x = torch.randn(2, 112, 8, 8)
+    with torch.no_grad():
+        expected = torch.stack([m(x) for m in members], dim=0).mean(dim=0)
+        assert torch.allclose(ensemble(x), expected)
+
+
+def test_single_member_ensemble_equals_that_member(tmp_path):
+    member = _member(0)
+    path = save_deployable(member, tmp_path / "solo.pt")
+    ensemble = load_ensemble([path])
+    x = torch.randn(2, 112, 8, 8)
+    with torch.no_grad():
+        assert torch.allclose(ensemble(x), member(x))
 
 
 def test_onnx_and_torchscript_match(model, tmp_path):

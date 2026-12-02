@@ -12,14 +12,21 @@ labels on validation data; it does not make the labels any more correct.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence, Union
 
 import torch
 import torch.nn as nn
 
 from src.models.residual_cnn import HistoryChessResNet
 
-__all__ = ["DeployableModel", "save_deployable", "load_deployable", "FORMAT"]
+__all__ = [
+    "DeployableModel",
+    "save_deployable",
+    "load_deployable",
+    "EnsembleDeployableModel",
+    "load_ensemble",
+    "FORMAT",
+]
 
 FORMAT = "mindcheck_deployable_v1"
 SPEC_CHANNELS = 112
@@ -103,3 +110,38 @@ def load_deployable(path: str | Path) -> DeployableModel:
     model = DeployableModel(**payload["config"])
     model.load_state_dict(payload["state_dict"])
     return model.eval()
+
+
+class EnsembleDeployableModel(nn.Module):
+    """Mean of several :class:`DeployableModel` members' biased logits.
+
+    Each member already adds its own validation-fitted bias in its own ``forward``
+    (see :class:`DeployableModel`); this averages those biased logits, exactly as
+    ``scripts/run_v4.py``'s ``ensemble_logits`` computed it for evaluation. Callers
+    use it exactly like a single :class:`DeployableModel` — same input shape, same
+    ``forward``/``predict_proba`` contract.
+    """
+
+    def __init__(self, members: Sequence[DeployableModel]) -> None:
+        super().__init__()
+        if not members:
+            raise ValueError("an ensemble needs at least one member.")
+        self.members = nn.ModuleList(members)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return torch.stack([member(x) for member in self.members], dim=0).mean(dim=0)
+
+    @torch.no_grad()
+    def predict_proba(self, x: torch.Tensor) -> torch.Tensor:
+        """Softmax of the averaged biased logits, always computed in eval mode."""
+        was_training = self.training
+        self.eval()
+        probs = torch.softmax(self.forward(x), dim=-1)
+        if was_training:
+            self.train()
+        return probs
+
+
+def load_ensemble(paths: Sequence[Union[str, Path]]) -> EnsembleDeployableModel:
+    """Load several :func:`save_deployable` checkpoints as one averaged model."""
+    return EnsembleDeployableModel([load_deployable(p) for p in paths]).eval()
