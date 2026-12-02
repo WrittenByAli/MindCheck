@@ -1,0 +1,8 @@
+window_id,game_id,ply_index,fen_current,history_moves_san,member1_label,member2_label,adjudicated_label
+Future_Star_Chess_strizibuba_2025.11.01_-#37,Future_Star_Chess_strizibuba_2025.11.01_-,37,2r1k2r/1p1bbp2/1q2p2p/p2pP1p1/PnnP3P/1BN2NB1/1P2QPP1/2RR2K1 b k - 0 19,Rc8 Rac1 Qb6 Red1 g5 Bg3 Be7 h4,OUTPOST,K_STORM,
+Night_k_T2016_2025.11.01_-#44,Night_k_T2016_2025.11.01_-,44,4brk1/pp2bp1p/n3N1p1/4N3/4pB2/P6Q/1q3PPP/3R2K1 w - - 0 23,Bxc2 Qxc2 Nd4 Qb2 Nxe6 Ne4 Rxe4 dxe4,ROOK_FILE,OUTPOST,
+Ratkovic_Miloje_chargemax23_2025.11.01_-#36,Ratkovic_Miloje_chargemax23_2025.11.01_-,36,3r2k1/2q2rpp/pp1pnb2/4p3/1P2P3/2N2N2/2PQ1PPP/3RR1K1 w - - 1 19,Bxf7+ Rxf7 Nxa4 Nc5 Nc3 Rd8 b4 Ne6,ROOK_FILE,Q_EXP,
+Emporio_Armani_JoliyRoger_2025.11.01_-#21,Emporio_Armani_JoliyRoger_2025.11.01_-,21,r2q1rk1/pp1n1ppp/2pbpnb1/8/2PP4/2N2BN1/PP3PPP/R1BQR1K1 b - - 4 11,Bg6 O-O e6 c4 Bd6 Nc3 O-O Re1,Q_EXP,ROOK_FILE,
+TERMINATOR2_BKD_Aliburhan_2025.11.01_-#19,TERMINATOR2_BKD_Aliburhan_2025.11.01_-,19,r2qk2r/pp3ppp/2n1p3/2bn3b/8/5NPP/PPQ1PPB1/RNB2RK1 b kq - 2 10,e6 c4 Bxc5 cxd5 Nxd5 h3 Bh5 Qc2,CHAIN_UNDERMINE,OUTPOST,
+Kirill_t100107_STAyHaRD11_2025.11.01_-#45,Kirill_t100107_STAyHaRD11_2025.11.01_-,45,3q1rk1/1p2bpp1/1n2pnbp/2r5/p2NP3/P3Q1P1/1B1N1PBP/R4RK1 b - - 7 23,Rxb5 Ne2 Bc5 Qc3 Be7 Nd4 Rc5 Qe3,ROOK_FILE,OUTPOST,
+PINEAPPLEMASK_DarkOnBot_2025.11.01_-#88,PINEAPPLEMASK_DarkOnBot_2025.11.01_-,88,8/5p2/6k1/3p1p1p/2pPnP1P/2P5/1P2RPBK/1r6 w - - 19 45,Kh2 Ra1 Kh3 Rb1 Bg2 Kf6 Kh2 Kg6,ROOK_FILE,NO_PLAN,
