@@ -9,6 +9,9 @@ MindCheck: history-aware chess strategic plan recognition. 8-ply window -> `(112
 - **Shahzad Ahmad**: data pipeline, rules, models/training.
 - **Muhammad Ali**: UI, temporal tracking, fusion, explanations, deployment.
 - Shared: `data/annotations/`, `docs/`.
+- **Exception:** the Phase 3 label-perspective fix and the v3/v4 retraining (2026-12-01/02) were
+  done by Muhammad Ali, correcting and retraining Shahzad's original pipeline rather than
+  replacing it. See `docs/04_WORK_DISTRIBUTION_AND_OWNERSHIP.md` §5.
 
 ## Mandatory technical constraints
 - Tensor shape `(batch, 112, 8, 8)` float32; attacker-perspective orientation (flip + swap planes if Black to move).
