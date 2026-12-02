@@ -1,9 +1,9 @@
 # MindCheck: History-Aware Chess Plan Recognition
 # Python 3.11+ Core Dependencies
 
-# Deep Learning Framework
+# Deep Learning Framework (CPU-only build for cloud/CI — no GPU required at inference)
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.1.0
-torchvision>=0.16.0
 
 # Chess Logic & Representation
 python-chess>=1.9.4

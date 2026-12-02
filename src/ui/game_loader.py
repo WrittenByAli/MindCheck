@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import io
 import logging
+import random
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
@@ -305,6 +306,8 @@ SAMPLE_GAMES: Dict[str, Path] = {
     / "4_morphy_duke_1858_rook_file.pgn",
     "Botvinnik vs Capablanca (1938) — CHAIN_UNDERMINE": _SAMPLES_DIR
     / "5_botvinnik_capablanca_1938_chain.pgn",
+    "Fischer vs Spassky (1972, G6) — K_STORM": _SAMPLES_DIR
+    / "6_fischer_spassky_1972_g6_k_storm.pgn",
 }
 
 
@@ -383,10 +386,17 @@ PLAYED_PGN_KEY = "played_pgn"
 
 
 def _load_sample(area: Any) -> Optional[chess.pgn.Game]:
+    import streamlit as st
+
+    game_keys = list(SAMPLE_GAMES.keys())
+    # Pick a random game on each fresh session; stays stable while the user browses.
+    if "sample_choice" not in st.session_state:
+        st.session_state["sample_choice"] = random.choice(game_keys)
+
     label = area.selectbox(
         "Select a game",
-        list(SAMPLE_GAMES.keys()),
-        index=0,
+        game_keys,
+        index=game_keys.index(st.session_state["sample_choice"]),
         key="sample_choice",
     )
     path = SAMPLE_GAMES[label]
