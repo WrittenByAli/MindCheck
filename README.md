@@ -30,7 +30,7 @@ Traditional chess engines output numeric evaluation scores (e.g. `+1.8`) and con
 **Shared Responsibilities**:
 - Written Strategic Plan Rubric Definition ([docs/06_CHESS_STRATEGY_TAXONOMY_AND_RUBRIC.md](docs/06_CHESS_STRATEGY_TAXONOMY_AND_RUBRIC.md))
 - Double-Blind Independent Annotation of 250 Held-Out Test Windows & Cohen's Kappa Calculation ($\kappa$)
-- Comprehensive Academic Project Report ([docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md](docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md))
+- Comprehensive Academic Project Report (not yet written; see [docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md](docs/02_PROJECT_STATEMENT_COMPLIANCE_MATRIX.md) for current compliance status)
 - Presentation Slide Deck & Live Oral Defense (07–09 Dec 2026)
 
 ---
